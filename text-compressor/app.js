@@ -333,6 +333,36 @@ const modeSelect=$('modeSelect'), inputEl=$('inputText'), outputEl=$('outputText
     modeSelect.appendChild(og); }
 })();
 function currentMode(){ return Compressors[modeSelect.value]; }
+/* ---------- verification gate: never hand over output that can't be restored ---------- */
+async function sha256Hex(str){
+  if(globalThis.crypto && crypto.subtle){
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+    return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
+  }
+  // tiny fallback (no SubtleCrypto, e.g. file:// in some browsers)
+  let h1=0x811c9dc5, h2=0x01000193;
+  for(let i=0;i<str.length;i++){ const c=str.charCodeAt(i); h1=(h1^c)*16777619>>>0; h2=(h2+c*2654435761>>>0)>>>0; }
+  return 'fnv:'+h1.toString(16).padStart(8,'0')+h2.toString(16).padStart(8,'0');
+}
+async function verifyOutput(text, out, m){
+  if(!m.decompress) return {ok:false, lossy:true, reason:'mode is '+m.type.toLowerCase()+', not reversible'};
+  try{
+    const restored = await m.decompress(out);
+    const a = await sha256Hex(text), b = await sha256Hex(restored);
+    if(restored === text) return {ok:true, hash:a, exact:true};
+    if(a === b) return {ok:true, hash:a, exact:true};
+    return {ok:false, hash:a, reason:'decoded output differs from the input ('+restored.length+' vs '+text.length+' chars)'};
+  }catch(e){ return {ok:false, reason:'output does not decode: '+e.message}; }
+}
+function setVerifyBadge(v){
+  const el=$('verifyBadge'); if(!el) return;
+  if(!v){ el.hidden=true; return; }
+  el.hidden=false;
+  if(v.ok){ el.className='verify-badge ok'; el.textContent='✓ verified — restores exactly'; el.title='sha256 '+v.hash; }
+  else if(v.lossy){ el.className='verify-badge lossy'; el.textContent='lossy — cannot be restored'; el.title=v.reason; }
+  else { el.className='verify-badge bad'; el.textContent='⚠ NOT verified'; el.title=v.reason; }
+}
+
 function refreshModeInfo(){
   const m=currentMode(); $('modeDesc').textContent=m.desc;
   const b=$('modeBadge'); b.textContent=m.type; b.className='badge'+(m.type==='Reversible'?' reversible':m.type==='Lossy'?' lossy':'');
@@ -359,10 +389,29 @@ function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('sho
 
 async function runCompress(){
   const text=inputEl.value; const m=currentMode();
-  if(!text){ outputEl.value=''; updateStats('','',null); return; }
+  if(!text){ outputEl.value=''; updateStats('','',null); setVerifyBadge(null); return; }
   const t0=performance.now();
-  try{ const out=await m.compress(text); outputEl.value=out; updateStats(text,out,performance.now()-t0); $('outFoot').textContent='Done · '+m.label+' · '+m.type; }
-  catch(e){ outputEl.value='⚠ '+e.message+'\n\nTip: this mode needs valid input (e.g. Minify JSON needs real JSON). Try Smart Clean instead.'; updateStats(text,outputEl.value,performance.now()-t0); }
+  try{
+    const out=await m.compress(text);
+    const v=await verifyOutput(text,out,m);
+    if(!v.ok && !v.lossy){
+      // GATE: do not hand over output that cannot be restored
+      outputEl.value='';
+      updateStats(text,'',performance.now()-t0);
+      setVerifyBadge(v);
+      $('outFoot').textContent='⚠ Blocked — output failed verification, nothing was produced';
+      toast('⚠ Verification failed: '+v.reason);
+      return;
+    }
+    outputEl.value=out;
+    updateStats(text,out,performance.now()-t0);
+    setVerifyBadge(v);
+    const hLabel = v.hash ? ((v.hash.startsWith('fnv:')?'fast-hash ':'sha256 ')+v.hash.replace('fnv:','').slice(0,12)+'…') : '';
+    $('outFoot').textContent='Done · '+m.label+' · '+m.type+(v.ok?' · ✓ verified':'')+(hLabel?' · '+hLabel:'');
+  }catch(e){
+    outputEl.value='⚠ '+e.message+'\n\nTip: this mode needs valid input (e.g. Minify JSON needs real JSON). Try Smart Clean instead.';
+    updateStats(text,outputEl.value,performance.now()-t0); setVerifyBadge(null);
+  }
 }
 const PREFIXES={auto:'AUTO1:',dedupe:'LINEDUP1',lz77:'LZ77:',huffman:'HUFFMANv1',lzw:'LZWv1',rle:'RLE:',gzip:'GZIP:',dictionary:'DICTv1'};
 function modeKey(){ return modeSelect.value; }
@@ -382,8 +431,9 @@ async function runDecompress(){
     if(where==='output'){ inputEl.value=src; }   // keep the compressed source visible in Input
     outputEl.value=out;
     updateStats(src,out,performance.now()-t0);
-    $('outFoot').textContent='Decompressed · '+m.label;
-    toast('Decompressed ✓ restored '+out.length+' chars');
+    setVerifyBadge({ok:true, hash:await sha256Hex(out)});
+    $('outFoot').textContent='Decompressed · '+m.label+' · restored '+out.length.toLocaleString()+' chars';
+    toast('Decompressed ✓ restored '+out.length.toLocaleString()+' chars');
   }catch(e){ toast('⚠ '+e.message); }
 }
 

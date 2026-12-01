@@ -203,3 +203,68 @@ AUTO on code → picks AUTO1:gzip (77.6%) · restored exactly: true
 Compare All → Auto 🏆 507 B, Gzip 689 B, LZ77 2,136 B, Remove Duplicate Lines 2,419 B
 runtime errors: none
 ```
+
+## 8. Separate encode / decode tasks with a verification gate (`codec.py`)
+
+One file, one task per step — so an automated job only ever runs the half it needs:
+
+```
+python3 codec.py encode -i dump.txt -o dump.az          # verified round-trip, then writes
+python3 codec.py decode -i dump.az -o restored.txt      # verifies against dump.az.sha256
+python3 codec.py check  -i dump.az --against dump.txt   # writes nothing, exits 0/3
+python3 codec.py info   -i dump.az
+python3 codec.py batch  -d folder/                      # whole folder, verified each file
+python3 codec.py selftest
+```
+
+**The gate.** `encode` decodes its own output and compares it to the input byte-for-byte
+before writing anything; it also writes `dump.az.sha256` recording the original's SHA-256.
+`decode` restores the file, hashes it, and refuses to write unless it matches the sidecar
+(or `--against original.txt`). Writes go through a temp file + `os.replace`, so a failed
+check never leaves a partial or unverified file behind. `check` exists exactly for the
+"did the output match the input before I pass it on?" question.
+
+Exit codes: **0** ok · **1** error · **2** usage error · **3** verification mismatch.
+
+Gate tested by breaking it on purpose:
+
+```
+decode with sidecar          -> exit 0, "sha256 verified against dump.az.sha256"
+decode --against original    -> exit 0, bytes identical
+check                        -> exit 0, match: true
+decode with a wrong sha256   -> exit 3, "restored file does not match", NO output file
+truncated .az                -> exit 1, "decode failed", NO output file
+--against the wrong original -> exit 3, NO output file
+lossy mode requested         -> rejected by argparse before any work
+existing output, no --force  -> exit 1, NO overwrite
+stdin -> stdout pipe         -> round-trip identical
+decode without -m            -> format auto-detected from the header
+```
+
+Batch on a mixed folder (337 KB dump + 328 KB log + code, plus a PNG):
+
+```
+       337,014 ->      6,623 bytes   98.0%  dump.txt
+         9,523 ->      4,636 bytes   51.3%  notes/code.js
+       328,000 ->      4,683 bytes   98.6%  notes/log.txt
+# batch auto: 3 files, 674,537 -> 15,942 bytes, saved 97.6% (0 skipped, 0 blocked)
+```
+
+The PNG was skipped (binary extension list), originals were kept (nothing is deleted
+unless you pass `--keep`), and each `.az` got its own `.sha256` sidecar.
+
+**Web app gate.** The same check runs in the UI: after every compress it decodes the
+result and compares, then shows a badge under the output.
+
+```
+auto (reversible)      output written: true   badge: ✓ verified — restores exactly
+gzip                   output written: true   badge: ✓ verified
+aggressive (lossy)     output written: true   badge: lossy — cannot be restored
+decompressor sabotaged output written: FALSE  badge: ⚠ NOT verified
+   footer: "⚠ Blocked — output failed verification, nothing was produced"
+   toast:  "⚠ Verification failed: decoded output differs from the input (10 vs 25499 chars)"
+runtime errors: none
+```
+
+i.e. if the mode can restore, the app proves it and says so; if it can't, it blocks the
+output entirely rather than handing over something broken.
