@@ -12,7 +12,7 @@ Usage:
 Modes (lossless / reversible / lossy) mirror the web app in index.html.
 """
 from __future__ import annotations
-import argparse, base64, gzip, heapq, io, json, re, sys
+import argparse, base64, gzip, heapq, io, json, re, sys, zlib
 from collections import Counter
 
 # ---------- clean (lossless) ----------
@@ -181,7 +181,20 @@ def gzip_compress(t: str) -> str:
 def gzip_decompress(s: str) -> str:
     if s == "": return ""
     if not s.startswith("GZIP:"): raise ValueError("Not Gzip data")
-    return gzip.decompress(base64.b64decode(s[5:].strip())).decode()
+    body = "".join(s[5:].split())          # tolerate wrapping/whitespace
+    if len(body) % 4: raise ValueError("Truncated Gzip data (base64 length is not a multiple of 4)")
+    raw = base64.b64decode(body, validate=True)
+    # a complete gzip member ends with the 8-byte trailer: CRC32 + ISIZE
+    if len(raw) < 18: raise ValueError("Truncated Gzip data (stream too short)")
+    stored_crc = int.from_bytes(raw[-8:-4], "little")
+    stored_len = int.from_bytes(raw[-4:], "little")
+    out = gzip.decompress(raw)
+    if (zlib.crc32(out) & 0xffffffff) != stored_crc:
+        raise ValueError("Corrupt Gzip data (CRC32 mismatch)")
+    if (len(out) & 0xffffffff) != stored_len:
+        raise ValueError("Truncated Gzip data (length mismatch: got %d, expected %d)"
+                         % (len(out), stored_len))
+    return out.decode()
 
 def dictionary_compress(t: str) -> str:
     freq = Counter(re.findall(r"[A-Za-z]{3,}", t))

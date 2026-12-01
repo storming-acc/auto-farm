@@ -268,3 +268,77 @@ runtime errors: none
 
 i.e. if the mode can restore, the app proves it and says so; if it can't, it blocks the
 output entirely rather than handing over something broken.
+
+## 9. Split files: `encode.py` (encode only) and `decode.py` (decode only)
+
+Each file exposes exactly one direction, so a job can be given only the half it needs:
+
+```
+encode.py   -i in.txt  -o out.az     # compress; verifies the round-trip before writing
+decode.py   -i out.az  -o back.txt   # restore; verifies the SHA-256 before writing
+decode.py   --check -i out.az --against in.txt    # verify only, writes nothing
+decode.py   --info  -i out.az
+```
+
+`encode.py --help` offers no decode flags; `decode.py --help` offers no encode flags.
+Both keep the gate: exit **0** ok · **1** error · **2** usage · **3** verification
+mismatch, and nothing is written when a check fails.
+
+## 10. 8 MB test — all-unique / all-duplicate / mixed
+
+Three corpora, each exactly 8.00 MB (8,388,6xx bytes):
+
+| corpus | lines | unique lines | what it is |
+|---|---|---|---|
+| all-unique | 137,093 | 137,093 (100%) | every line distinct, random words |
+| all-duplicate | 101,457 | 25 | 25 distinct records, repeated |
+| mixed | 94,098 | 47,074 (50%) | alternate duplicated record / unique log line |
+
+### Encode (`encode.py`)
+
+| corpus | input | output | saved | ratio | steps chosen | time |
+|---|---|---|---|---|---|---|
+| all-unique | 8,388,656 | 5,290,804 | 36.9% | 1.6× | gzip | 13.3 s |
+| all-duplicate | 8,388,609 | 102,083 | 98.8% | 82.2× | dedupe → gzip | 5.7 s |
+| mixed | 8,388,612 | 803,419 | 90.4% | 10.4× | dedupe → gzip | 8.4 s |
+
+### Decode (`decode.py`) — all three byte-identical
+
+| corpus | compressed | restored | time | sha256 match |
+|---|---|---|---|---|
+| all-unique | 5,290,804 | 8,388,656 | 0.06 s | 31de02ec… ✓ |
+| all-duplicate | 102,083 | 8,388,609 | 0.02 s | fb9aacc0… ✓ |
+| mixed | 803,419 | 8,388,612 | 0.05 s | 24795b8d… ✓ |
+
+### All modes at this size
+
+```
+all-unique     (8.00 MB, 137,094 unique)   gzip 36.9% | dedupe -7.6% | dedupe+gzip 32.6% | rle -117% | dict -1.6%
+all-duplicate  (8.00 MB,      26 unique)   gzip 97.2% | dedupe 97.6% | dedupe+gzip 98.8% | rle -110% | dict  1.2%
+mixed          (8.00 MB,  47,075 unique)   gzip 88.7% | dedupe 42.8% | dedupe+gzip 90.4% | rle -119% | dict  1.7%
+```
+
+Note dedupe is a *net loss* on all-unique text (its id list costs more than the table
+saves) — AUTO correctly drops it and picks gzip there.
+
+### Bug found at this scale (fixed)
+
+Truncating a `.az` file to 400 KB produced output instead of an error, because
+`gzip.decompress` accepts a stream that has a complete start but no final block.
+`gzip_decompress` now:
+
+1. rejects base64 whose length is not a multiple of 4 (detects a missing last char),
+2. rejects streams shorter than a gzip member,
+3. verifies the CRC32 and the ISIZE trailer after decompression.
+
+Gate re-tested at 8 MB:
+
+```
+wrong --against       -> exit 3, no output file ✓
+tampered sidecar      -> exit 3, no output file ✓
+truncated to 400 KB   -> exit 1 "decode failed", no output file ✓
+1 byte short          -> exit 1 "Truncated Gzip data", no output file ✓
+full files re-decoded -> all three identical ✓
+codec.py selftest     -> 64/64
+library round-trips   -> 0 failed
+```
