@@ -394,3 +394,29 @@ codec.py selftest            64/64
 8 MB encode → decode         all three identical ✓
 UI verify gate               ✓ verified / lossy / ⚠ blocked, no runtime errors
 ```
+
+## 12. `textpress.py` — the single file to copy
+
+The tool previously needed `textpress.py`-equivalent engine code plus a CLI wrapper across
+several files. `build_single.py` now generates **`textpress.py`**: the engine copied
+verbatim from `text_compressor.py` plus a self-contained CLI, so there is nothing else to
+copy and nothing to install.
+
+```
+wrote textpress.py (28,376 chars, 658 lines)
+```
+
+Tested by copying it alone out of the repo (`cp textpress.py /tmp/standalone_test.py`) with
+no `text_compressor.py` present — encode/decode/info/check/selftest all work:
+
+| corpus | result | time (encode+decode) |
+|---|---|---|
+| all-unique 8 MB | 8,388,656 → 5,324,080 (36.5%) | 599 ms |
+| all-duplicate 8 MB | 8,388,609 → 102,083 (98.8%) | 286 ms |
+| mixed 8 MB | 8,388,612 → 810,699 (90.3%) | 354 ms |
+
+All three restored byte-identically; exit codes 3/0/1 confirmed for wrong-original, matching
+check and truncated input, with no stray output files. `selftest` 56/56, 16 modes listed.
+
+`WHICH-FILE.md` documents which file to copy (answer: `textpress.py`) and how AUTO decides,
+so the choice is not a guess.
