@@ -1,0 +1,292 @@
+#!/usr/bin/env python3
+"""TextPress — a tool specifically for compressing text.
+
+Usage:
+  python text_compressor.py "hello world hello world" -m gzip
+  python text_compressor.py input.txt -m smart-clean -o output.txt
+  cat input.txt | python text_compressor.py -m lzw
+  python text_compressor.py compressed.txt -m gzip --decompress
+  python text_compressor.py input.txt --compare
+  python text_compressor.py --list
+
+Modes (lossless / reversible / lossy) mirror the web app in index.html.
+"""
+from __future__ import annotations
+import argparse, base64, gzip, heapq, io, json, re, sys
+from collections import Counter
+
+# ---------- clean (lossless) ----------
+def smart_clean(t: str) -> str:
+    t = t.replace("\r\n", "\n").replace("\r", "\n")
+    lines = [re.sub(r"[ \t]{2,}", " ", l.rstrip()) for l in t.split("\n")]
+    out, blanks = [], 0
+    for l in lines:
+        if l.strip() == "":
+            blanks += 1
+            if blanks <= 1: out.append(l)
+        else:
+            blanks = 0; out.append(l)
+    while out and out[0].strip() == "": out.pop(0)
+    while out and out[-1].strip() == "": out.pop()
+    return "\n".join(out)
+
+def remove_duplicates(t: str) -> str:
+    seen, out = set(), []
+    for l in t.replace("\r\n", "\n").split("\n"):
+        if l not in seen: seen.add(l); out.append(l)
+    return "\n".join(out)
+
+def minify_json(t: str) -> str:
+    return json.dumps(json.loads(t), separators=(",", ":"))
+
+def minify_code(t: str) -> str:
+    out, i, in_str, in_line, in_block = [], 0, None, False, False
+    while i < len(t):
+        c, n = t[i], (t[i+1] if i + 1 < len(t) else "")
+        if in_line:
+            if c == "\n": in_line = False; out.append(c)
+            i += 1; continue
+        if in_block:
+            if c == "*" and n == "/": in_block = False; i += 2
+            else: i += 1
+            continue
+        if in_str:
+            out.append(c)
+            if c == "\\": out.append(n); i += 2; continue
+            if c == in_str: in_str = None
+            i += 1; continue
+        if c in "\"'`": in_str = c; out.append(c); i += 1; continue
+        if c == "/" and n == "/": in_line = True; i += 2; continue
+        if c == "/" and n == "*": in_block = True; i += 2; continue
+        out.append(c); i += 1
+    lines = [re.sub(r"[ \t]{2,}", " ", l.strip()) for l in "".join(out).split("\n")]
+    return "\n".join(l for l in lines if l != "")
+
+def strip_html(t: str) -> str:
+    import html as _html
+    s = re.sub(r"<script[\s\S]*?</script>", " ", t, flags=re.I)
+    s = re.sub(r"<style[\s\S]*?</style>", " ", s, flags=re.I)
+    s = re.sub(r"<[^>]*>", " ", s)
+    s = _html.unescape(s)
+    return re.sub(r"[ \t]+", " ", re.sub(r"\n{3,}", "\n\n", re.sub(r"[ \t]*\n[ \t]*", "\n", s))).strip()
+
+# ---------- compress (reversible) ----------
+def lz77_compress(t: str) -> str:
+    W, MAX, MIN = 4096, 258, 3
+    out, i = ["LZ77:"], 0
+    while i < len(t):
+        best_len = best_dist = 0
+        for j in range(max(0, i - W), i):
+            l = 0
+            while i + l < len(t) and l < MAX and t[j + l] == t[i + l]: l += 1
+            if l > best_len: best_len, best_dist = l, i - j
+        if best_len >= MIN: out.append(f"<{best_dist},{best_len}>"); i += best_len
+        else:
+            c = t[i]; out.append("\\" + c if c in "\\<" else c); i += 1
+    return "".join(out)
+
+def lz77_decompress(s: str) -> str:
+    if s == "": return ""
+    if not s.startswith("LZ77:"): raise ValueError("Not LZ77 data")
+    s, out, i = s[5:], [], 0
+    while i < len(s):
+        if s[i] == "\\": out.append(s[i+1] if i + 1 < len(s) else ""); i += 2; continue
+        if s[i] == "<":
+            end = s.index(">", i); d, l = map(int, s[i+1:end].split(","))
+            for _ in range(l): out.append(out[-d])
+            i = end + 1; continue
+        out.append(s[i]); i += 1
+    return "".join(out)
+
+def huffman_compress(t: str) -> str:
+    if not t: return ""
+    freq = Counter(t)
+    if len(freq) == 1:
+        ch = next(iter(freq)); return "HUFFMANv1\n" + json.dumps({ch: "0"}) + "\n" + "0" * len(t)
+    counter = 0
+    heap = [[f, counter, [ch, None, None]] for ch, f in freq.items()]
+    counter += len(heap)
+    heapq.heapify(heap)
+    while len(heap) > 1:
+        a, b = heapq.heappop(heap), heapq.heappop(heap)
+        heapq.heappush(heap, [a[0] + b[0], counter, [None, a[2], b[2]]]); counter += 1
+    codes = {}
+    def walk(node, prefix):
+        ch, left, right = node
+        if ch is not None: codes[ch] = prefix or "0"; return
+        walk(left, prefix + "0"); walk(right, prefix + "1")
+    walk(heap[0][2], "")
+    return "HUFFMANv1\n" + json.dumps(codes) + "\n" + "".join(codes[c] for c in t)
+
+def huffman_decompress(s: str) -> str:
+    if s == "": return ""
+    parts = s.split("\n")
+    if parts[0] != "HUFFMANv1": raise ValueError("Not Huffman data")
+    rev = {v: k for k, v in json.loads(parts[1]).items()}
+    out, cur = [], ""
+    for b in "\n".join(parts[2:]):
+        if b not in "01": continue
+        cur += b
+        if cur in rev: out.append(rev[cur]); cur = ""
+    return "".join(out)
+
+def lzw_compress(t: str) -> str:
+    if not t: return ""
+    alphabet = list(dict.fromkeys(t))
+    d = {c: i for i, c in enumerate(alphabet)}; nxt = len(alphabet)
+    codes, w = [], ""
+    for c in t:
+        wc = w + c
+        if wc in d: w = wc
+        else: codes.append(d[w]); d[wc] = nxt; nxt += 1; w = c
+    if w: codes.append(d[w])
+    return "LZWv1\n" + json.dumps(alphabet) + "\n" + ",".join(map(str, codes))
+
+def lzw_decompress(s: str) -> str:
+    if s == "": return ""
+    parts = s.split("\n")
+    if parts[0] != "LZWv1": raise ValueError("Not LZW data")
+    d = json.loads(parts[1]); codes = [int(x) for x in "\n".join(parts[2:]).split(",") if x != ""]
+    if not codes: return ""
+    w = d[codes[0]]; out = [w]
+    for k in codes[1:]:
+        entry = d[k] if k < len(d) else w + w[0]
+        out.append(entry); d.append(w + entry[0]); w = entry
+    return "".join(out)
+
+def rle_compress(t: str) -> str:
+    out, i = ["RLE:"], 0
+    while i < len(t):
+        j = i
+        while j < len(t) and t[j] == t[i]: j += 1
+        c = t[i]; out.append(f"{j-i}" + ("\\" + c if c.isdigit() or c == "\\" else c)); i = j
+    return "".join(out)
+
+def rle_decompress(s: str) -> str:
+    if s == "": return ""
+    if not s.startswith("RLE:"): raise ValueError("Not RLE data")
+    s, out, i = s[4:], [], 0
+    while i < len(s):
+        num = ""
+        while i < len(s) and s[i].isdigit(): num += s[i]; i += 1
+        if not num: raise ValueError("Bad RLE data")
+        c = s[i]; i += 1
+        if c == "\\": c = s[i]; i += 1
+        out.append(c * int(num))
+    return "".join(out)
+
+def gzip_compress(t: str) -> str:
+    return "GZIP:" + base64.b64encode(gzip.compress(t.encode())).decode()
+
+def gzip_decompress(s: str) -> str:
+    if s == "": return ""
+    if not s.startswith("GZIP:"): raise ValueError("Not Gzip data")
+    return gzip.decompress(base64.b64decode(s[5:].strip())).decode()
+
+def dictionary_compress(t: str) -> str:
+    freq = Counter(re.findall(r"[A-Za-z]{3,}", t))
+    d, n = {}, 0
+    def code(x):
+        s = ""
+        while True:
+            s = chr(97 + x % 26) + s; x = x // 26 - 1
+            if x < 0: return s
+    for w, f in freq.most_common():
+        c = code(n); n += 1
+        if (len(w) - len(c) - 2) * f <= 0: break
+        d[w] = c
+    enc = re.sub(r"[A-Za-z]{3,}", lambda m: f"§{d[m.group()]}§" if m.group() in d else m.group(), t)
+    return "DICTv1\n" + json.dumps(d) + "\n" + enc
+
+def dictionary_decompress(s: str) -> str:
+    if s == "": return ""
+    parts = s.split("\n")
+    if parts[0] != "DICTv1": raise ValueError("Not dictionary data")
+    rev = {v: k for k, v in json.loads(parts[1]).items()}
+    return re.sub(r"§([a-z]+)§", lambda m: rev.get(m.group(1), m.group(0)), "\n".join(parts[2:]))
+
+# ---------- shrink (lossy) ----------
+ABBR = {"because":"bcuz","information":"info","approximately":"approx","development":"dev","management":"mgmt","government":"govt","environment":"env","experience":"exp","important":"imp","different":"diff","available":"avail","business":"biz","computer":"comp","technology":"tech","something":"sth","everything":"evrythg","understand":"understd","people":"ppl","about":"abt","after":"aftr","before":"b4","between":"btwn","through":"thru","without":"w/o","within":"w/in","however":"hwever","therefore":"there4","reference":"ref","description":"desc","function":"func","parameter":"param","argument":"arg","return":"ret","value":"val","number":"num","string":"str","object":"obj","array":"arr","message":"msg","error":"err","warning":"warn","success":"succ","failure":"fail","password":"pwd","username":"usr","address":"addr","example":"eg","versus":"vs","with":"w","and":"&","to":"2","you":"u","are":"r","why":"y","right":"rt","great":"gr8","later":"l8r","night":"nite","please":"pls","thanks":"thx","thankyou":"ty","hello":"hi","world":"wrld","friend":"frnd","friends":"frnds","family":"fam","school":"sch","teacher":"tchr","student":"stdnt","question":"q","answer":"ans","problem":"prob","solution":"sol","result":"res","reason":"rsn","system":"sys","program":"prog","software":"sw","hardware":"hw","internet":"net","website":"site","application":"app","document":"doc","file":"fl","folder":"fldr","picture":"pic","video":"vid","music":"mus","movie":"mov"}
+def abbreviate(t: str) -> str:
+    return re.sub(r"[A-Za-z]+", lambda m: ABBR.get(m.group().lower(), m.group()), t)
+
+FILLER = ["very","really","just","actually","basically","literally","quite","rather","somewhat","honestly","seriously","totally","completely","absolutely","definitely","certainly","obviously","clearly","simply","merely","mostly","mainly","generally","usually","typically","in fact","of course","needless to say","as a matter of fact","at the end of the day","in other words","for all intents and purposes"]
+def remove_filler(t: str) -> str:
+    s = t
+    for f in sorted(FILLER, key=len, reverse=True):
+        s = re.sub(r"\b" + re.escape(f) + r"\b", "", s, flags=re.I)
+    return re.sub(r" ([,.!?;:])", r"\1", re.sub(r"\n{3,}", "\n\n", re.sub(r"[ \t]+\n", "\n", re.sub(r"[ \t]{2,}", " ", s)))).strip()
+
+STOP = {"very","really","just","actually","basically","literally","quite","rather","somewhat","honestly","seriously","totally","completely","absolutely","definitely","certainly","obviously","clearly","simply","merely","the","a","an","and","or","but","of","to","in","on","for","with","at","by","is","are","was","were","be","been","it","this","that","these","those","i","you","he","she","we","they"}
+def aggressive(t: str) -> str:
+    s = re.sub(r"[^\w\s]", " ", t.lower(), flags=re.UNICODE)
+    words, out = [w for w in s.split() if w not in STOP], []
+    for w in words:
+        if not out or out[-1] != w: out.append(w)
+    return " ".join(out)
+
+MODES = {
+    "smart-clean": ("Clean", "Lossless", smart_clean, None),
+    "remove-duplicates": ("Clean", "Lossless", remove_duplicates, None),
+    "minify-json": ("Minify", "Lossless", minify_json, None),
+    "minify-code": ("Minify", "Lossless", minify_code, None),
+    "strip-html": ("Minify", "Lossy", strip_html, None),
+    "lz77": ("Compress", "Reversible", lz77_compress, lz77_decompress),
+    "huffman": ("Compress", "Reversible", huffman_compress, huffman_decompress),
+    "lzw": ("Compress", "Reversible", lzw_compress, lzw_decompress),
+    "rle": ("Compress", "Reversible", rle_compress, rle_decompress),
+    "gzip": ("Compress", "Reversible", gzip_compress, gzip_decompress),
+    "dictionary": ("Compress", "Reversible", dictionary_compress, dictionary_decompress),
+    "abbreviate": ("Shrink", "Lossy", abbreviate, None),
+    "remove-filler": ("Shrink", "Lossy", remove_filler, None),
+    "aggressive": ("Shrink", "Lossy", aggressive, None),
+}
+
+def stats(s: str) -> dict:
+    return {"chars": len(s), "bytes": len(s.encode()), "words": len(s.split()), "lines": s.count("\n") + (1 if s else 0)}
+
+def main():
+    p = argparse.ArgumentParser(description="TextPress — compress text (specifically, beautifully).")
+    p.add_argument("input", nargs="?", help="Input file (omit to read stdin)")
+    p.add_argument("text", nargs="?", help="Literal text (if no file given)")
+    p.add_argument("-m", "--mode", default="smart-clean", choices=list(MODES), help="Compression mode")
+    p.add_argument("-o", "--output", help="Output file (default: stdout)")
+    p.add_argument("--decompress", action="store_true", help="Decompress instead (reversible modes only)")
+    p.add_argument("--compare", action="store_true", help="Run all modes and rank by size")
+    p.add_argument("--list", action="store_true", help="List modes and exit")
+    args = p.parse_args()
+    if args.list:
+        for k, (g, t, _, dec) in MODES.items():
+            print(f"  {k:20s} [{g:8s} {t:10s}] decompress={bool(dec)}")
+        return
+    if args.input and args.text is None:
+        try: data = open(args.input, encoding="utf-8").read()
+        except FileNotFoundError: data = args.input  # treat as literal text
+    elif args.text is not None: data = args.text
+    elif args.input: data = args.input
+    else: data = sys.stdin.read()
+    if args.compare:
+        rows = []
+        for k, (g, t, fn, _) in MODES.items():
+            try: rows.append((len(fn(data).encode()), k, t, fn(data)))
+            except Exception as e: rows.append((10**18, k, t, f"ERROR: {e}"))
+        rows.sort()
+        orig = len(data.encode())
+        print(f"{'mode':20s} {'type':12s} {'bytes':>8s} {'saved':>8s}")
+        for b, k, t, _ in rows:
+            saved = f"{(1 - b / orig) * 100:.1f}%" if orig and b < 10**17 else "—"
+            print(f"{k:20s} {t:12s} {b:8d} {saved:>8s}")
+        return
+    group, typ, fn, dec = MODES[args.mode]
+    try:
+        out = dec(data) if args.decompress else fn(data)
+    except Exception as e:
+        print(f"error: {e}", file=sys.stderr); sys.exit(1)
+    if args.output: open(args.output, "w", encoding="utf-8").write(out)
+    else: print(out, end="" if out.endswith("\n") else "\n")
+    a, b = stats(data), stats(out)
+    saved = (1 - b["bytes"] / a["bytes"]) * 100 if a["bytes"] else 0
+    print(f"# {args.mode} ({typ}): {a['bytes']} -> {b['bytes']} bytes, saved {saved:.1f}%", file=sys.stderr)
+
+if __name__ == "__main__":
+    main()

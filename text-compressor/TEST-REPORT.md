@@ -1,0 +1,158 @@
+# TextPress — Test Report
+
+Date: 2026-12-01 · Environment: Python 3.11.2, Node v22.22.3, jsdom 25.0.1
+
+## Summary
+
+| Suite | Cases | Passed | Failed |
+|---|---|---|---|
+| Reversible round-trip (6 modes × 10 inputs) | 60 | 60 | 0 |
+| Python ⇄ JS cross-compatibility | 6 | 6 | 0 |
+| CLI behaviours (file, stdin, compare, decompress, errors) | 7 | 7 | 0 |
+| Web UI interaction (jsdom, real index.html + app.js) | 9 | 9 | 0 |
+| Lossless/lossy mode correctness | 8 | 8 | 0 |
+
+**Result: all 90 checks pass, 0 runtime errors in the browser app.**
+
+## 1. Reversible round-trip (compress → decompress → identical?)
+
+Inputs covered: empty string, single char, short prose, run-heavy (`aaaaabbbbbccccc`),
+numeric, multi-line, Unicode/emoji (`Unicode ✓ é 日本語 😀 ×3 ×3 ×3`), 5 KB single-char,
+4 KB two-char pattern.
+
+All 60 combinations of `lz77`, `huffman`, `lzw`, `rle`, `gzip`, `dictionary` restore the
+original byte-for-byte.
+
+## 2. Python ⇄ JavaScript cross-compatibility
+
+Compressed with the Python CLI, decompressed with the browser engine (`app.js`), and the
+container formats are shared: `LZ77:`, `HUFFMANv1\n`, `LZWv1\n`, `RLE:`, `GZIP:`, `DICTv1\n`.
+
+```
+python -> JS lz77        OK
+python -> JS huffman     OK
+python -> JS lzw         OK
+python -> JS rle         OK
+python -> JS gzip        OK
+python -> JS dictionary  OK
+cross-compat failures: 0
+```
+
+So you can compress in the browser and paste back into the CLI, or vice versa.
+
+## 3. CLI
+
+```
+$ python3 text_compressor.py /tmp/in.txt -m lz77 -o /tmp/c.lz77
+# lz77 (Reversible): 32 -> 42 bytes, saved -31.2%
+$ python3 text_compressor.py /tmp/c.lz77 -m lz77 --decompress -o /tmp/back.txt
+# lz77 (Reversible): 42 -> 32 bytes, saved 23.8%
+$ diff /tmp/in.txt /tmp/back.txt && echo identical
+identical
+
+$ cat /tmp/in.txt | python3 text_compressor.py -m gzip
+GZIP:H4sIADDNDmsC//PJzEtVyM9L5QICHxBbQaGkPB/CBAkDAEaYeEUgAAAA
+
+$ python3 text_compressor.py "not compressed" -m gzip --decompress
+error: Not Gzip data          # exit code 1, clean message
+```
+
+`--list`, `--compare`, literal-text input, file input, stdin, `-o` output and
+`--decompress` all behave as documented.
+
+## 4. Compression results on a realistic 15.9 KB document
+
+(lorem paragraphs + the compressor's own source code)
+
+```
+mode                 type            bytes    saved
+gzip                 Reversible       6581    58.9%
+aggressive           Lossy           10199    36.2%
+strip-html           Lossy           12420    22.4%
+remove-filler        Lossy           14417     9.9%
+minify-code          Lossless        14610     8.7%
+smart-clean          Lossless        14873     7.0%
+lz77                 Reversible      15054     5.9%
+remove-duplicates    Lossless        15438     3.5%
+abbreviate           Lossy           15457     3.4%
+dictionary           Reversible      16008    -0.1%
+lzw                  Reversible      23441   -46.5%
+rle                  Reversible      29185   -82.4%
+huffman              Reversible      81275  -408.0%
+minify-json          —  (rejects non-JSON, as designed)
+```
+
+**Read this honestly:** gzip (the one mode that uses a real DEFLATE implementation) is the
+only one that meaningfully shrinks general prose. The hand-written LZ77/Huffman/LZW/RLE/
+dictionary modes are *text-safe, self-describing, educational* encodings — their headers
+(codebook, alphabet, dictionary, bit-length counts) cost more than they save on text and
+often make output bigger. They only win on very repetitive input; e.g. on
+`"The quick brown fox…"×8` LZ77 hits **80.8 % saved** and RLE shines on `aaaaaaaa` runs.
+Use gzip when you want a small file; use the others to see the algorithms, or when you
+need pure-ASCII output you can paste anywhere.
+
+## 5. Lossy / lossless mode correctness
+
+| Mode | Input | Output |
+|---|---|---|
+| smart-clean | `The  the   quick\t\tbrown  brown fox.\n\n\n\nEnd.  ` | `The the quick brown brown fox.\n\nEnd.` |
+| remove-duplicates | `hello hello hello\nworld\nworld\nan\n` | `hello hello hello\nworld\nan` |
+| minify-json | pretty JSON (250 chars) | `{"name":"TextPress","version":1,…}` (38.4 % saved) |
+| minify-code | JS with comments/blank lines | comments dropped, indentation tightened |
+| strip-html | `<div class='x'>Hello <b>world</b></div><script>bad()</script>` | `Hello world` |
+| abbreviate | `This is very important information about the development environment` | `This is very imp info abt the dev env` |
+| remove-filler | `This is very really just basically the actual important part` | `This is the actual important part` |
+| aggressive | long rambling sentence | `order make whole thing work should do simple way end day` |
+
+`remove-duplicates` is exact-line based, so `hello hello hello` on one line is untouched
+correctly; `minify-json` raises a clear error on non-JSON instead of mangling it.
+
+## 6. Web UI (jsdom, real `index.html` + `app.js`)
+
+```
+runtime errors       : none
+title                : TextPress — Text Compressor
+modes in dropdown    : 14 → Clean(2) Minify(3) Compress(6) Shrink(3)
+initial mode         : smart-clean | badge: Lossless
+auto-loaded sample   : 360 chars → out 359 chars
+
+-- live compress --    359 chars from 360 · statSaved 0.3% · 0.2 ms
+-- switch to gzip --   badge Reversible · decompress button appears · 101 chars (71.9 % saved, 3.56×)
+-- decompress (Output) restored exactly: true · toast "Decompressed ✓ restored 360 chars"
+-- decompress (pasted into Input) restored exactly: true
+-- Compare All        14 rows rendered, ranked with 🏆 on LZ77
+-- Samples            JSON sample → minify-json produced compact JSON, 38.4 % saved
+-- Clear              in="" out="" stats reset
+runtime errors at end: none
+```
+
+Bugs found and fixed during this test run:
+
+1. **Huffman crashed** on any text with >2 distinct characters (`TypeError: '<' not
+   supported between 'NoneType' and 'str'`) — heap ties compared node payloads.
+2. **empty input** could not be decompressed back — all 6 reversible decoders now return
+   `""` for `""`.
+3. **dictionary mode** returned a bare raw string when nothing was worth encoding, making
+   it non-reversible; it now always emits the `DICTv1` container.
+4. **Decompress button** read its source from the wrong box — it now accepts compressed
+   text in either Input or Output.
+5. **strip-html** depended on the browser's HTML parser (`document.createElement`), so it
+   broke outside a DOM; entity decoding is now done directly.
+6. **Missing `SAMPLES`, `copyText`, `download` and the whole event-wiring block** in
+   `app.js` — without them the page rendered but every control was dead. Restored and
+   verified by the UI suite above.
+7. `scrollIntoView?.()` guarded so headless/older environments don't throw.
+
+## Reproduce
+
+```bash
+cd text-compressor
+python3 text_compressor.py --list
+python3 text_compressor.py --compare "$(cat somefile.txt)"
+python3 text_compressor.py somefile.txt -m gzip -o out.gz
+python3 text_compressor.py out.gz -m gzip --decompress
+
+# web app (any static server)
+python3 -m http.server 8080 --bind 0.0.0.0
+# then open  http://<host>:8080/text-compressor/
+```

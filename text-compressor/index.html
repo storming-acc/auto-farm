@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TextPress — Text Compressor</title>
+<meta name="description" content="A tool specifically for compressing text. Smart clean, minify, LZ77, Huffman, LZW, Gzip and more — all in your browser." />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="bg-glow" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4" stroke="white" stroke-width="2" stroke-linecap="round"/><path d="M8 12h8M12 8v8" stroke="white" stroke-width="2" stroke-linecap="round"/></svg>
+      </div>
+      <div>
+        <h1>TextPress</h1>
+        <p>Compress text — specifically, beautifully.</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <a class="ghost-btn" href="text_compressor.py" download>↓ Python CLI</a>
+      <button class="ghost-btn" id="compareBtnTop">Compare all modes</button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- Stats -->
+    <section class="stats" aria-label="Compression stats">
+      <div class="stat">
+        <span class="stat-label">Original</span>
+        <span class="stat-value" id="statOriginal">0 <small>chars</small></span>
+        <span class="stat-sub" id="statOriginalSub">0 bytes · 0 words · 0 lines</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Compressed</span>
+        <span class="stat-value" id="statCompressed">0 <small>chars</small></span>
+        <span class="stat-sub" id="statCompressedSub">0 bytes · 0 words · 0 lines</span>
+      </div>
+      <div class="stat accent">
+        <span class="stat-label">Saved</span>
+        <span class="stat-value" id="statSaved">0%</span>
+        <div class="bar"><div class="bar-fill" id="barFill" style="width:0%"></div></div>
+        <span class="stat-sub" id="statSavedSub">—</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Ratio &amp; time</span>
+        <span class="stat-value" id="statRatio">1.00×</span>
+        <span class="stat-sub" id="statTime">Ready</span>
+      </div>
+    </section>
+
+    <!-- Controls -->
+    <section class="controls card">
+      <div class="controls-row">
+        <label class="field grow">
+          <span>Compression mode</span>
+          <select id="modeSelect"></select>
+        </label>
+        <label class="toggle">
+          <input type="checkbox" id="liveToggle" checked />
+          <span class="track"><span class="thumb"></span></span>
+          <span>Live</span>
+        </label>
+        <button class="primary-btn" id="compressBtn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M13 2L4.5 13.5H11L9.5 22 19 10h-6.5L13 2z" fill="currentColor"/></svg>
+          Compress
+        </button>
+        <button class="secondary-btn" id="decompressBtn" hidden>Decompress</button>
+      </div>
+      <div class="mode-info">
+        <span class="badge" id="modeBadge">Lossless</span>
+        <p id="modeDesc"></p>
+      </div>
+      <div class="quick-actions">
+        <button data-sample="prose">Sample: Prose</button>
+        <button data-sample="json">Sample: JSON</button>
+        <button data-sample="code">Sample: Code</button>
+        <button data-sample="repetitive">Sample: Repetitive</button>
+        <span class="sep"></span>
+        <button id="pasteBtn">Paste</button>
+        <button id="uploadBtn">Upload file</button>
+        <input type="file" id="fileInput" accept=".txt,.md,.json,.js,.html,.csv,.log,text/*" hidden />
+        <button id="clearBtn">Clear</button>
+      </div>
+    </section>
+
+    <!-- Editors -->
+    <section class="editors">
+      <div class="editor card" id="inputCard">
+        <div class="editor-head">
+          <div class="editor-title"><span class="dot dot-in"></span> Input <span class="count" id="inCount">0 chars</span></div>
+          <div class="editor-actions">
+            <button id="inCopy" title="Copy input">Copy</button>
+            <button id="inDownload" title="Download input">Download</button>
+          </div>
+        </div>
+        <textarea id="inputText" placeholder="Paste or type text here…&#10;&#10;Try a paragraph, JSON, code, logs — anything text.&#10;Compression happens locally in your browser. Nothing is uploaded." spellcheck="false"></textarea>
+        <div class="editor-foot" id="inFoot">Drop a .txt file anywhere on this page</div>
+      </div>
+
+      <div class="editor-mid">
+        <button class="swap-btn" id="swapBtn" title="Use output as new input">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M7 16V4M7 4L3 8M7 4l4 4M17 8v12m0 0l4-4m-4 4l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div class="vs">→</div>
+      </div>
+
+      <div class="editor card" id="outputCard">
+        <div class="editor-head">
+          <div class="editor-title"><span class="dot dot-out"></span> Output <span class="count" id="outCount">0 chars</span></div>
+          <div class="editor-actions">
+            <button id="outCopy" title="Copy output">Copy</button>
+            <button id="outDownload" title="Download output">Download</button>
+          </div>
+        </div>
+        <textarea id="outputText" placeholder="Compressed text will appear here…" spellcheck="false" readonly></textarea>
+        <div class="editor-foot" id="outFoot">Select a mode, then press Compress — or leave Live on.</div>
+      </div>
+    </section>
+
+    <!-- Compare -->
+    <section class="card compare" id="compareSection" hidden>
+      <div class="compare-head">
+        <h2>Compare all modes</h2>
+        <p>Every mode run on your current input, ranked by size. Green = smallest.</p>
+        <button class="ghost-btn" id="closeCompare">Close</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>#</th><th>Mode</th><th>Type</th><th>Chars</th><th>Bytes</th><th>Saved</th><th></th></tr></thead>
+          <tbody id="compareBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- How it works -->
+    <section class="how">
+      <h2>How it works</h2>
+      <div class="how-grid">
+        <div class="how-card"><strong>Clean</strong><p>Lossless cleanup: trims whitespace, collapses blank lines, removes duplicates. Perfect for pasted text &amp; logs.</p></div>
+        <div class="how-card"><strong>Minify</strong><p>Strips comments and unnecessary whitespace from JSON &amp; code without changing meaning.</p></div>
+        <div class="how-card"><strong>Compress</strong><p>Real reversible algorithms — LZ77, Huffman, LZW, RLE, Gzip — with one-click decompress.</p></div>
+        <div class="how-card"><strong>Shrink</strong><p>Lossy smart shrinking: abbreviations, filler-word removal, aggressive normalization. Smallest, but not reversible.</p></div>
+      </div>
+      <p class="privacy">🔒 100% private — everything runs locally in your browser. No text ever leaves your device. Prefer the terminal? Use <code>python text_compressor.py --help</code>.</p>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status"></div>
+  <div class="drop-overlay" id="dropOverlay">Drop file to load it</div>
+
+  <script src="app.js"></script>
+</body>
+</html>
