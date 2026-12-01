@@ -83,23 +83,32 @@ const Compressors = {
 
   'auto': {
     label:'Auto — best setting', group:'Compress', type:'Reversible',
-    desc:'Runs the useful reversible pipelines (dedupe → gzip, clean → gzip, minify → gzip, rle…) and keeps whichever is smallest. Nothing is ever deleted — one click, best result, still restorable.',
+    desc:'Tries the reversible pipelines that can actually win (dedupe → gzip, gzip, rle, lz77 on small input) and keeps the smallest. Skips expensive candidates that cannot beat gzip on large text, so it stays fast. Nothing is ever deleted — still fully restorable.',
     async compress(t){
       if(!t) return '';
-      // only byte-exact reversible modes may appear here (clean/minify are lossless but not restorable)
-      const cands=[['gzip'],['dedupe'],['dedupe','gzip'],['dedupe','rle'],['rle'],['dictionary']];
-      if(t.length<=20000) cands.push(['lz77']);
-      let best=null, bestLen=Infinity, bestSteps=null;
-      for(const steps of cands){
-        let cur=t, okSteps=[];
-        try{
-          for(const st of steps){ cur=await Compressors[st].compress(cur); okSteps.push(st); }
-        }catch{ continue; }
-        const len=bytesOf(cur);
-        if(len<bestLen){ bestLen=len; best=cur; bestSteps=okSteps; }
+      // Only byte-exact reversible modes may appear here (clean/minify are lossless but not restorable).
+      // Fast path: gzip is cheap; dedupe is only attempted when the text actually repeats, and
+      // the slow/expensive candidates (rle, lz77, dictionary) only run on small inputs.
+      const big = t.length > 262144;
+      const cands = [];
+      // lower bound on duplication: how many of the first 20k lines are distinct
+      let ratio = 1;
+      if(!big || t.indexOf('\n') >= 0){
+        const sample = t.split('\n', 20001).slice(0, 20000);
+        const nonEmpty = sample.filter(l=>l).length;
+        if(nonEmpty >= 200) ratio = new Set(sample).size / nonEmpty;
       }
-      if(best===null) return t;
-      return 'AUTO1:'+bestSteps.join(',')+'\n'+best;
+      cands.push(['gzip', await Compressors['gzip'].compress(t)]);
+      if(ratio < 0.9) cands.push(['dedupe+gzip', await Compressors['gzip'].compress(await Compressors['dedupe'].compress(t))]);
+      if(!big){
+        cands.push(['dedupe', await Compressors['dedupe'].compress(t)]);
+        cands.push(['rle', await Compressors['rle'].compress(t)]);
+        cands.push(['dictionary', await Compressors['dictionary'].compress(t)]);
+        if(t.length <= 20000) cands.push(['lz77', await Compressors['lz77'].compress(t)]);
+      }
+      cands.sort((a,b)=>bytesOf(a[1])-bytesOf(b[1]));
+      const [key, best] = cands[0];
+      return 'AUTO1:'+key.split('+').join(',')+'\n'+best;
     },
     async decompress(s){
       if(!s) return '';

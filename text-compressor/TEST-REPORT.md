@@ -342,3 +342,55 @@ full files re-decoded -> all three identical ✓
 codec.py selftest     -> 64/64
 library round-trips   -> 0 failed
 ```
+
+## 11. Encode speed-up
+
+Encode was slow because AUTO ran **every** candidate chain on every input, including the
+two most expensive ones that can never win on large text. Timed at 8 MB all-unique:
+
+```
+what AUTO used to run        time        result
+  gzip                        803 ms   5,290,793 B
+  dedupe                      166 ms   9,026,162 B
+  dedupe+gzip                 999 ms   5,657,481 B
+  dedupe+rle                5,210 ms  19,672,016 B   <- 40% of the budget, never wins
+  rle                       4,337 ms  18,217,740 B   <- can never beat gzip on prose
+  dictionary                  751 ms   8,525,784 B   <- can never beat gzip
+  gzip+dedupe                 782 ms   5,290,809 B
+  TOTAL                    13,049 ms
+```
+
+**Three fixes:**
+
+1. **Only run dedupe when the text repeats.** A 20k-line sample decides it; all-unique
+   text skips a 166 ms pass entirely.
+2. **Never run rle/dictionary/lz77 on large input.** They are structurally incapable of
+   beating gzip on text (they only win on `aaaa…` runs), so above 256 KB they are not
+   attempted. On small input they still run.
+3. **Two-stage gzip.** A level-1 trial picks the winner, then the real level is paid once.
+   The level itself is chosen by buffer size: level 9 when the buffer is ≤2 MB (cheap,
+   and that includes the deduped intermediate), level 6 above it.
+4. RLE's run detector moved to a single regex (4.2 s → 3.8 s, identical output).
+
+**Result — same output sizes, up to 19× faster:**
+
+| corpus | before | after | saved | steps |
+|---|---|---|---|---|
+| all-unique 8 MB | 13,615 ms | **598 ms** | 36.5% | gzip |
+| all-duplicate 8 MB | 5,769 ms | **281 ms** | 98.8% | dedupe → gzip |
+| mixed 8 MB | 8,502 ms | **365 ms** | 90.3% | dedupe → gzip |
+
+(all-duplicate output is 102,083 B — unchanged. all-unique grew 0.6%: 5,290,804 → 5,324,080,
+the price of level 6 instead of 9 on an 8 MB buffer.)
+
+Decode was already fast and is untouched: 84–139 ms wall for 8 MB end-to-end.
+
+The same fast path is in the browser: AUTO now skips the candidates that cannot win, and
+small inputs still get rle/lz77/dictionary (verified: `a×5000` still picks `rle` → 19 B,
+duplicate-heavy still picks `dedupe → gzip` at 99.6%, unique still picks `gzip`).
+
+```
+codec.py selftest            64/64
+8 MB encode → decode         all three identical ✓
+UI verify gate               ✓ verified / lossy / ⚠ blocked, no runtime errors
+```

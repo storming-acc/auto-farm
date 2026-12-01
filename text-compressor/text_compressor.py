@@ -154,13 +154,14 @@ def lzw_decompress(s: str) -> str:
         out.append(entry); d.append(w + entry[0]); w = entry
     return "".join(out)
 
+_RUNS = re.compile(r"(.)\1*", re.S)
+
 def rle_compress(t: str) -> str:
-    out, i = ["RLE:"], 0
-    while i < len(t):
-        j = i
-        while j < len(t) and t[j] == t[i]: j += 1
-        c = t[i]; out.append(f"{j-i}" + ("\\" + c if c.isdigit() or c == "\\" else c)); i = j
-    return "".join(out)
+    parts = ["RLE:"]
+    for m in _RUNS.finditer(t):
+        c = m.group(0)[0]
+        parts.append(str(m.end() - m.start()) + ("\\" + c if c.isdigit() or c == "\\" else c))
+    return "".join(parts)
 
 def rle_decompress(s: str) -> str:
     if s == "": return ""
@@ -273,20 +274,62 @@ AUTO_CHAINS = [["gzip"], ["dedupe"], ["dedupe", "gzip"], ["dedupe", "rle"], ["rl
 AUTO_SLOW_CHAINS = [["lz77"]]          # O(n*window): only worth it, and only fast, on small text
 AUTO_SLOW_LIMIT = 20000                # chars
 
+# AUTO picks the gzip level by how much data has to go through zlib: level 9 costs ~2.5x
+# the time of 6 on big input, but is nearly free on a small (e.g. already deduped) buffer.
+AUTO_GZIP_LEVEL = 6
+AUTO_GZIP_LEVEL_SMALL = 9
+AUTO_SMALL_SOURCE = 2 * 1024 * 1024     # bytes
+_GZIP_LEN = {}
+
+
+def _gzip_at(chunk: str, level: int) -> str:
+    return "GZIP:" + base64.b64encode(gzip.compress(chunk.encode(), compresslevel=level)).decode()
+
+
+def _best_level(chunk: str) -> int:
+    """Level 9 when the buffer is small enough that the extra time is negligible."""
+    return AUTO_GZIP_LEVEL_SMALL if len(chunk) <= AUTO_SMALL_SOURCE else AUTO_GZIP_LEVEL
+
+
+def _unique_line_ratio(t: str) -> float:
+    """Cheap sample: how many lines repeat? Only lines seen in the sample are counted,
+    so this is a lower bound on duplication — good enough to decide if dedupe is worth it."""
+    lines = t.split("\n", 20001)
+    sample = lines[:20000]
+    if len(sample) < 200:
+        return 1.0
+    return len(set(sample)) / len([l for l in sample if l] or [1])
+
+
 def auto_compress(t: str) -> str:
-    best, best_len, best_steps = None, float("inf"), None
-    chains = AUTO_CHAINS + (AUTO_SLOW_CHAINS if len(t) <= AUTO_SLOW_LIMIT else [])
-    for steps in chains:
-        cur, used = t, []
-        try:
-            for st in steps:
-                cur = MODES[st][2](cur); used.append(st)
-        except Exception:
-            continue
-        if len(cur.encode()) < best_len:
-            best, best_len, best_steps = cur, len(cur.encode()), used
-    if best is None: return t
-    return "AUTO1:" + ",".join(best_steps) + "\n" + best
+    if not t:
+        return ""
+    big = len(t) > 262144
+    # cheap trial level on big text; the real level is paid once, for the winner only
+    trial_level = 1 if big else _best_level(t)
+    cands = {"gzip": _gzip_at(t, trial_level)}
+    ded = None
+    # only pay for a dedupe pass when the text actually repeats
+    if _unique_line_ratio(t) < 0.9:
+        ded = MODES["dedupe"][2](t)
+        cands["dedupe"] = ded
+        cands["dedupe+gzip"] = _gzip_at(ded, _best_level(ded))
+    if not big:
+        cands["dictionary"] = MODES["dictionary"][2](t)
+        cands["rle"] = MODES["rle"][2](t)
+        if len(t) <= AUTO_SLOW_LIMIT:
+            cands["lz77"] = MODES["lz77"][2](t)
+
+    best_key = min(cands, key=lambda k: len(cands[k].encode()))
+    best = cands[best_key]
+    if big and best_key in ("gzip", "dedupe+gzip"):
+        src = t if best_key == "gzip" else ded
+        fine = _gzip_at(src, _best_level(src))
+        if best_key == "dedupe+gzip" and len(fine.encode()) > len(cands["dedupe"].encode()):
+            best, best_key = cands["dedupe"], "dedupe"
+        else:
+            best = fine
+    return "AUTO1:" + ",".join(best_key.split("+")) + "\n" + best
 
 def auto_decompress(s: str) -> str:
     if s == "": return ""
