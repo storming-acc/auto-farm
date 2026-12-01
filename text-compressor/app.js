@@ -81,6 +81,65 @@ const Compressors = {
     }
   },
 
+  'auto': {
+    label:'Auto — best setting', group:'Compress', type:'Reversible',
+    desc:'Runs the useful reversible pipelines (dedupe → gzip, clean → gzip, minify → gzip, rle…) and keeps whichever is smallest. Nothing is ever deleted — one click, best result, still restorable.',
+    async compress(t){
+      if(!t) return '';
+      // only byte-exact reversible modes may appear here (clean/minify are lossless but not restorable)
+      const cands=[['gzip'],['dedupe'],['dedupe','gzip'],['dedupe','rle'],['rle'],['dictionary']];
+      if(t.length<=20000) cands.push(['lz77']);
+      let best=null, bestLen=Infinity, bestSteps=null;
+      for(const steps of cands){
+        let cur=t, okSteps=[];
+        try{
+          for(const st of steps){ cur=await Compressors[st].compress(cur); okSteps.push(st); }
+        }catch{ continue; }
+        const len=bytesOf(cur);
+        if(len<bestLen){ bestLen=len; best=cur; bestSteps=okSteps; }
+      }
+      if(best===null) return t;
+      return 'AUTO1:'+bestSteps.join(',')+'\n'+best;
+    },
+    async decompress(s){
+      if(!s) return '';
+      if(!s.startsWith('AUTO1:')) throw new Error('Not auto-compressed data');
+      const nl=s.indexOf('\n'); const steps=s.slice(6,nl).split(',').reverse();
+      let cur=s.slice(nl+1);
+      for(const st of steps){ if(!Compressors[st]||!Compressors[st].decompress) throw new Error('Unknown step '+st); cur=await Compressors[st].decompress(cur); }
+      return cur;
+    }
+  },
+
+  'dedupe': {
+    label:'Dedupe (reversible)', group:'Compress', type:'Reversible',
+    desc:'Replaces repeated lines with short back-references instead of deleting them — nothing is lost. Every duplicate stays recoverable. Best for dumps, logs, exports, key lists.',
+    compress(t){
+      if(!t) return '';
+      const lines=t.split('\n'); const idx={}; const table=[]; const ids=[];
+      for(const l of lines){
+        if(Object.prototype.hasOwnProperty.call(idx,l)){ ids.push(idx[l]); }
+        else { idx[l]=table.length; table.push(l); ids.push(table.length-1); }
+      }
+      let out='LINEDUP1\n'+table.length+'\n'+table.join('\u0000')+'\n';
+      // pack id list as base36, repeated ids collapse well
+      out+=ids.map(n=>n.toString(36)).join(' ')+'\n';
+      out+=lines.length+'\n';
+      return out;
+    },
+    decompress(s){
+      if(!s) return '';
+      if(!s.startsWith('LINEDUP1\n')) throw new Error('Not dedupe data');
+      const p1=s.indexOf('\n',9); const count=parseInt(s.slice(9,p1),10);
+      const p2=s.indexOf('\n',p1+1);
+      const table=count?s.slice(p1+1,p2).split('\u0000'):[];
+      const p3=s.indexOf('\n',p2+1);
+      const idsRaw=s.slice(p2+1,p3).trim();
+      if(!idsRaw) return '';
+      return idsRaw.split(' ').map(x=>table[parseInt(x,36)]).join('\n');
+    }
+  },
+
   /* ===== COMPRESS (reversible) ===== */
   'lz77': {
     label:'LZ77', group:'Compress', type:'Reversible',
@@ -248,7 +307,7 @@ const Compressors = {
     }
   }
 };
-const MODE_ORDER=['smart-clean','remove-duplicates','minify-json','minify-code','strip-html','lz77','huffman','lzw','rle','gzip','dictionary','abbreviate','remove-filler','aggressive'];
+const MODE_ORDER=['smart-clean','remove-duplicates','minify-json','minify-code','strip-html','auto','dedupe','lz77','huffman','lzw','rle','gzip','dictionary','abbreviate','remove-filler','aggressive'];
 
 /* ---------- UI ---------- */
 const SAMPLES={
@@ -305,7 +364,7 @@ async function runCompress(){
   try{ const out=await m.compress(text); outputEl.value=out; updateStats(text,out,performance.now()-t0); $('outFoot').textContent='Done · '+m.label+' · '+m.type; }
   catch(e){ outputEl.value='⚠ '+e.message+'\n\nTip: this mode needs valid input (e.g. Minify JSON needs real JSON). Try Smart Clean instead.'; updateStats(text,outputEl.value,performance.now()-t0); }
 }
-const PREFIXES={lz77:'LZ77:',huffman:'HUFFMANv1',lzw:'LZWv1',rle:'RLE:',gzip:'GZIP:',dictionary:'DICTv1'};
+const PREFIXES={auto:'AUTO1:',dedupe:'LINEDUP1',lz77:'LZ77:',huffman:'HUFFMANv1',lzw:'LZWv1',rle:'RLE:',gzip:'GZIP:',dictionary:'DICTv1'};
 function modeKey(){ return modeSelect.value; }
 function looksCompressed(t){ const p=PREFIXES[modeKey()]; return !!p && !!t && t.trimStart().startsWith(p); }
 

@@ -225,12 +225,74 @@ def aggressive(t: str) -> str:
         if not out or out[-1] != w: out.append(w)
     return " ".join(out)
 
+# ---------- dedupe (reversible, duplicate-heavy text) ----------
+def dedupe_compress(t: str) -> str:
+    lines = t.split("\n")
+    idx, table, ids = {}, [], []
+    for l in lines:
+        if l in idx: ids.append(idx[l])
+        else: idx[l] = len(table); table.append(l); ids.append(len(table) - 1)
+    enc = lambda n: ("" if n == 0 else "") or _b36(n)
+    return ("LINEDUP1\n" + str(len(table)) + "\n" + "\0".join(table) + "\n"
+            + " ".join(_b36(i) for i in ids) + "\n" + str(len(lines)) + "\n")
+
+def _b36(n: int) -> str:
+    d = "0123456789abcdefghijklmnopqrstuvwxyz"; s = ""
+    while True:
+        s = d[n % 36] + s; n //= 36
+        if n == 0: return s
+
+def dedupe_decompress(s: str) -> str:
+    if s == "": return ""
+    if not s.startswith("LINEDUP1\n"): raise ValueError("Not dedupe data")
+    p1 = s.index("\n", 9); count = int(s[9:p1])
+    p2 = s.index("\n", p1 + 1)
+    table = s[p1 + 1:p2].split("\0") if count else []
+    p3 = s.index("\n", p2 + 1)
+    raw = s[p2 + 1:p3].strip()
+    if not raw: return ""
+    return "\n".join(table[int(x, 36)] for x in raw.split(" "))
+
+# ---------- auto (try the useful pipelines, keep the smallest) ----------
+# only byte-exact reversible modes may appear here (clean/minify are lossless but not restorable)
+AUTO_CHAINS = [["gzip"], ["dedupe"], ["dedupe", "gzip"], ["dedupe", "rle"], ["rle"],
+               ["dictionary"], ["gzip", "dedupe"]]
+AUTO_SLOW_CHAINS = [["lz77"]]          # O(n*window): only worth it, and only fast, on small text
+AUTO_SLOW_LIMIT = 20000                # chars
+
+def auto_compress(t: str) -> str:
+    best, best_len, best_steps = None, float("inf"), None
+    chains = AUTO_CHAINS + (AUTO_SLOW_CHAINS if len(t) <= AUTO_SLOW_LIMIT else [])
+    for steps in chains:
+        cur, used = t, []
+        try:
+            for st in steps:
+                cur = MODES[st][2](cur); used.append(st)
+        except Exception:
+            continue
+        if len(cur.encode()) < best_len:
+            best, best_len, best_steps = cur, len(cur.encode()), used
+    if best is None: return t
+    return "AUTO1:" + ",".join(best_steps) + "\n" + best
+
+def auto_decompress(s: str) -> str:
+    if s == "": return ""
+    if not s.startswith("AUTO1:"): raise ValueError("Not auto-compressed data")
+    nl = s.index("\n"); steps = s[6:nl].split(",")[::-1]; cur = s[nl + 1:]
+    for st in steps:
+        dec = MODES[st][3]
+        if dec is None: raise ValueError("Step " + st + " is not reversible")
+        cur = dec(cur)
+    return cur
+
 MODES = {
     "smart-clean": ("Clean", "Lossless", smart_clean, None),
     "remove-duplicates": ("Clean", "Lossless", remove_duplicates, None),
     "minify-json": ("Minify", "Lossless", minify_json, None),
     "minify-code": ("Minify", "Lossless", minify_code, None),
     "strip-html": ("Minify", "Lossy", strip_html, None),
+    "auto": ("Compress", "Reversible", auto_compress, auto_decompress),
+    "dedupe": ("Compress", "Reversible", dedupe_compress, dedupe_decompress),
     "lz77": ("Compress", "Reversible", lz77_compress, lz77_decompress),
     "huffman": ("Compress", "Reversible", huffman_compress, huffman_decompress),
     "lzw": ("Compress", "Reversible", lzw_compress, lzw_decompress),

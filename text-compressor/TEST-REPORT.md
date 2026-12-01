@@ -156,3 +156,50 @@ python3 text_compressor.py out.gz -m gzip --decompress
 python3 -m http.server 8080 --bind 0.0.0.0
 # then open  http://<host>:8080/text-compressor/
 ```
+
+## 7. Storage / duplicate-heavy data (v2 modes)
+
+New: **Dedupe (reversible)** and **Auto — best setting**. Built for "lots of duplicates I
+must not delete": duplicates are replaced by back-references, never removed, so the file
+restores byte-for-byte.
+
+```
+dataset              orig bytes   gzip   dedupe    AUTO   chain chosen   roundtrip
+account dump            36,265    95%     90%     96%   dedupe,gzip      OK
+licence keys             9,599    78%     73%     83%   dedupe,gzip      OK
+jsonl event log         27,494    98%     90%     99%   dedupe,gzip      OK
+unique rows (no dups)   65,143    86%     -6%     86%   gzip             OK
+source code             27,574    54%      0%     54%   gzip             OK
+prose                    2,580    94%     -1%     94%   gzip             OK
+```
+
+AUTO beats plain gzip on every duplicate-heavy set and falls back to gzip on text with no
+repeats. Note `dedupe` alone can be *worse* than gzip (its id list is uncompressed);
+`dedupe → gzip` is the strong combination.
+
+Real file test on a 244,631-byte account dump:
+
+```
+auto     7,699 bytes   96.9% saved   (0.21 s)  restored byte-identical ✓
+dedupe  18,168 bytes   92.6% saved   (0.05 s)  restored byte-identical ✓
+gzip    12,957 bytes   94.7% saved   (0.01 s)
+```
+
+Only byte-exact modes are allowed inside AUTO — `smart-clean`, `minify-code` and
+`minify-json` are lossless in meaning but not byte-restorable, so they are excluded
+(verified: an earlier version threw "Step minify-code is not reversible").
+
+LZ77 is O(n × window) and is therefore only tried by AUTO on text ≤ 20,000 chars; AUTO on
+the 244 KB dump went from 4.7 s to 0.21 s with identical output.
+
+UI verification (jsdom, 16 modes now):
+
+```
+modes 16 → Clean(2) Minify(3) Compress(8) Shrink(3)
+AUTO on 36,299-char dump → AUTO1:dedupe,gzip · 507 chars · 98.6% saved · 71.60×
+   decompress → restored exactly: true · "restored 36299 chars"
+DEDUPE alone → 3,696 chars (89.8%) · restored exactly: true
+AUTO on code → picks AUTO1:gzip (77.6%) · restored exactly: true
+Compare All → Auto 🏆 507 B, Gzip 689 B, LZ77 2,136 B, Remove Duplicate Lines 2,419 B
+runtime errors: none
+```
