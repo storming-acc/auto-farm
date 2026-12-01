@@ -420,3 +420,55 @@ check and truncated input, with no stray output files. `selftest` 56/56, 16 mode
 
 `WHICH-FILE.md` documents which file to copy (answer: `textpress.py`) and how AUTO decides,
 so the choice is not a guess.
+
+## 13. Cloudflare Worker port
+
+`worker/textpress-worker.js` — one file, no imports, no node builtins, uses only Workers
+primitives (`CompressionStream`, `DecompressionStream`, `Blob`, `Response`, `crypto.subtle`,
+`btoa`/`atob`, `TextEncoder`). Verified by grepping the file for imports and node globals:
+none.
+
+```
+cd text-compressor/worker && node test-worker.mjs
+RESULT: 50 passed, 0 failed
+  3 routes · 6 modes x 6 samples round-trip · verification gate (6 checks)
+  limits (4 checks) · 1 MB timing
+```
+
+### Interoperability with the Python tool (both directions)
+
+```
+JS worker  -> Python textpress.py : 24/24 containers decoded byte-identically
+Python     -> JS worker           : 24/24 decoded byte-identically
+(6 modes x 4 samples: duplicates, prose, unicode+emoji, char runs)
+```
+
+### Two real bugs found by the cross-test
+
+1. **RLE split surrogate pairs.** The JS RLE walked UTF-16 units, so `😀` became two
+   half-characters and did not round-trip. Both RLE compress and decompress now iterate
+   `Array.from(...)` (code points). Caught by the unicode sample.
+2. **LZ77 distances were in UTF-16 units** while Python counts code points, so a
+   JS-produced LZ77 container decoded by Python (or vice versa) produced corrupted text at
+   the first emoji. Both the JS encoder and decoder now work on code points; the match
+   finder also uses a hash chain (bounded to 24 links) instead of a full window scan, so it
+   no longer hangs on 8 MB input.
+
+### Speed inside the Workers API surface
+
+```
+auto   10.00 MB mixed, 189k lines -> 1115 KB   encode 660 ms   decode 164 ms   chain gzip
+auto    8.39 MB all duplicate     ->  102 KB   encode 210 ms   decode  19 ms   chain dedupe,gzip
+auto    0.40 MB                   -> 64.6 KB   encode  20 ms   decode   7 ms
+```
+
+### Limits that decide whether this is the right tool
+
+| limit | value | consequence |
+|---|---|---|
+| Worker memory | 128 MB | inputs capped at 25 MB (413 above that) |
+| CPU per request | 10 ms free / 30 s paid | 10 MB ≈ 0.7 s CPU → **paid plan needed above ~1 MB** |
+| filesystem | none | no `-o`; bytes in, bytes out over HTTP |
+
+So the Worker is the right choice when another service needs compression, not as a
+replacement for running `textpress.py` on your own files.

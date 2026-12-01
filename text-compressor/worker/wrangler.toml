@@ -1,0 +1,7 @@
+# Deploy:  npx wrangler deploy
+name = "textpress"
+main = "textpress-worker.js"
+compatibility_date = "2025-01-01"
+
+# Static UI is served by the Worker itself (no assets bucket needed):
+#   GET /  -> the TextPress page with a "Worker mode" panel
