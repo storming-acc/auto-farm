@@ -1,0 +1,104 @@
+=============================================
+ StormSaken Anti-Abuse — Session Log
+=============================================
+Timestamp:  2026-12-01T19:42:11Z
+
+--- Identity ---------------------------------
+UserId:      8421137459
+Username:    kaivxe
+DisplayName: Kai
+Profile:     https://www.roblox.com/users/8421137459/profile
+AccountAge:  1847 days
+Premium:     Yes
+Team:        Police
+Position:    (1042, 17, -388)
+
+--- Account Trust Signals ----------------------
+VoiceChat:    Enabled / Verified
+RobloxLocale: en-us
+SystemLocale: en-US
+
+--- Network / Machine --------------------------
+IP:          203.0.113.47
+ISP:         PLDT
+Location:    Manila, PH (PLDT)
+Ping:        N/A
+HWID:        9F3A-77C2-1E88-4B0D
+Executor:    Delta v1.4.2
+
+--- Device / Client ----------------------------
+Device:      PC
+Graphics:    10
+Locale:      en-us (System: en-US)
+FPS:         143 FPS
+Memory:      812 MB
+
+--- Server Instance ----------------------------
+Uptime:      2h 14m 09s
+Traffic:     In: 42.7 KB/s | Out: 11.3 KB/s
+Ping:        N/A
+
+--- Social: Friends ------------------------
+FriendCount: 312
+ListLength:  312
+
+   1. KaiAlts (@kaialt)  id=9125561033  profile=https://www.roblox.com/users/9125561033/profile
+   2. Mira (@mira_vx)  id=7782349901  profile=https://www.roblox.com/users/7782349901/profile
+   3. Sable (@sablevoid)  id=6631045587  profile=https://www.roblox.com/users/6631045587/profile
+   4. Ghost (@ghostrelay)  id=5512230981  profile=https://www.roblox.com/users/5512230981/profile
+   ... (308 more entries, same format)
+ 312. Zed (@zed_null)  id=4418332917  profile=https://www.roblox.com/users/4418332917/profile
+
+--- In-Game Economy (leaderstats) ----------
+Cash: 148372 | Gems: 220 | Level: 37
+
+--- Backpack / Inventory -------------------
+Equipped: Keycard, Taser
+Backpack (4): Ammo, Camo, Medkit, Radio
+
+--- Game / Server ------------------------------
+GameTitle:   Jailbreak
+PlaceId:     606849621
+GameId:      606849621
+ServerId:    3d2b8f7a-9c41-4e6e-8a2f-1b7c9d0e4a55
+Private:     Yes
+Players:     14
+
+--- Private Server ---------------------------
+IsPrivate:    Yes
+ServerId:     3d2b8f7a-9c41-4e6e-8a2f-1b7c9d0e4a55
+OwnerId:      8421137459
+OwnerProfile: https://www.roblox.com/users/8421137459/profile
+AccessCode:   3d2b8f7a-9c41-4e6e-8a2f-1b7c9d0e4a55
+
+--- Join Links -----------------------------
+Web: https://www.roblox.com/games/start?placeId=606849621&gameInstanceId=3d2b8f7a-9c41-4e6e-8a2f-1b7c9d0e4a55&accessCode=3d2b8f7a-9c41-4e6e-8a2f-1b7c9d0e4a55
+App: roblox://experiences/start?placeId=606849621&gameInstanceId=3d2b8f7a-9c41-4e6e-8a2f-1b7c9d0e4a55&accessCode=3d2b8f7a-9c41-4e6e-8a2f-1b7c9d0e4a55
+
+--- Previous Usernames (2) --------
+  1. kaivxe
+  2. kai_old_2021
+
+--- Server Player List (14) ----------------
+  1. Kai (@kaivxe)  id=8421137459  age=1847d  team=Police
+  2. KaiAlts (@kaialt)  id=9125561033  age=1204d  team=Criminal
+  3. Mira (@mira_vx)  id=7782349901  age=2103d  team=Police
+  4. Sable (@sablevoid)  id=6631045587  age=987d  team=Criminal
+  5. Ghost (@ghostrelay)  id=5512230981  age=2789d  team=Criminal
+  6. React (@react_main)  id=3304412278  age=447d  team=Police
+  7. Null (@null_void)  id=2908341552  age=1923d  team=Criminal
+  8. Echo (@echo_rm)  id=2287741990  age=611d  team=Police
+  9. Brix (@brixon)  id=1874233115  age=3401d  team=Criminal
+ 10. Vane (@vaned)  id=1155327664  age=289d  team=Police
+ 11. Osk (@osk_r)  id=1002213487  age=1420d  team=Criminal
+ 12. Pyn (@pyn_dev)  id=991133022  age=2280d  team=Police
+ 13. Lux (@luxray)  id=881552010  age=976d  team=Criminal
+ 14. Ace (@aced)  id=772441099  age=335d  team=Police
+
+--- Fetch Failures (1) ----------------
+  1. ping
+
+--- Raw IP API Response --------------------
+{"status":"success","country":"Philippines","countryCode":"PH","region":"NCR","regionName":"National Capital Region","city":"Manila","zip":"1000","lat":14.5995,"lon":120.9842,"timezone":"Asia/Manila","isp":"PLDT","org":"PLDT","as":"AS9299 Philippine Long Distance Telephone","query":"203.0.113.47"}
+
+--- End ------------------------------------

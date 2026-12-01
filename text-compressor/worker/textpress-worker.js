@@ -17,9 +17,20 @@
  * Limits: Workers have 128 MB of memory. Keep inputs under ~25 MB; that is enforced below.
  */
 
+// Optional: with `compatibility_flags = ["nodejs_compat"]` in wrangler.toml, Workers expose
+// node:zlib, which gives us Zstandard/Brotli with a large window. Those beat gzip by a wide
+// margin on repetitive multi-report files. Without the flag the import fails and the modes
+// are simply not offered — nothing else changes.
+let nodeZlib = null;
+try {
+  nodeZlib = await import('node:zlib');
+} catch {
+  nodeZlib = null;
+}
+
 const MAX_BYTES = 25 * 1024 * 1024;
 const AUTO_BIG = 262144;        // above this, only gzip/dedupe are attempted
-const AUTO_LZ77_LIMIT = 20000;  // lz77 is O(n x window)
+const AUTO_LZ77_LIMIT = 2048;   // lz77 is O(n x window); wins on tiny repetitive text only
 const AUTO_GZIP_SMALL = 2 * 1024 * 1024;
 
 /* ---------------------------------------------------------------- base64 */
@@ -292,8 +303,51 @@ function lz77Decompress(s) {
   return out.join('');
 }
 
+/* ---------------------------------------------------------------- zstd / brotli */
+function zstdCompress(t, level) {
+  if (!t) return '';
+  if (!nodeZlib || !nodeZlib.zstdCompressSync) throw new Error('zstd needs nodejs_compat');
+  const bytes = new TextEncoder().encode(t);
+  const out = nodeZlib.zstdCompressSync(bytes, { params: { [nodeZlib.constants.ZSTD_c_compressionLevel]: level } });
+  return 'ZSTD:' + b64encode(new Uint8Array(out));
+}
+
+function zstdDecompress(s) {
+  if (s === '') return '';
+  if (!s.startsWith('ZSTD:')) throw new Error('Not Zstd data');
+  if (!nodeZlib || !nodeZlib.zstdDecompressSync) throw new Error('zstd needs nodejs_compat');
+  const body = s.slice(5).replace(/\s+/g, '');
+  if (body.length % 4) throw new Error('Truncated Zstd data (bad base64 length)');
+  const out = nodeZlib.zstdDecompressSync(b64decode(body));
+  return new TextDecoder().decode(out);
+}
+
+function brotliCompress(t, quality) {
+  if (!t) return '';
+  if (!nodeZlib || !nodeZlib.brotliCompressSync) throw new Error('brotli needs nodejs_compat');
+  const bytes = new TextEncoder().encode(t);
+  const out = nodeZlib.brotliCompressSync(bytes, {
+    params: {
+      [nodeZlib.constants.BROTLI_PARAM_QUALITY]: quality,
+      [nodeZlib.constants.BROTLI_PARAM_LGWIN]: 24,   // 16 MB window
+    },
+  });
+  return 'BROTLI:' + b64encode(new Uint8Array(out));
+}
+
+function brotliDecompress(s) {
+  if (s === '') return '';
+  if (!s.startsWith('BROTLI:')) throw new Error('Not Brotli data');
+  if (!nodeZlib || !nodeZlib.brotliDecompressSync) throw new Error('brotli needs nodejs_compat');
+  const body = s.slice(7).replace(/\s+/g, '');
+  if (body.length % 4) throw new Error('Truncated Brotli data (bad base64 length)');
+  return new TextDecoder().decode(nodeZlib.brotliDecompressSync(b64decode(body)));
+}
+
 /* ---------------------------------------------------------------- modes */
 const MODES = {
+  zstd: { c: (t) => zstdCompress(t, 19), d: zstdDecompress, big: true, needsCompat: true },
+  brotli: { c: (t) => brotliCompress(t, 11), d: brotliDecompress, big: true, needsCompat: true },
   dedupe: { c: dedupeCompress, d: dedupeDecompress, big: true },
   rle: { c: rleCompress, d: rleDecompress, big: false },
   lz77: { c: lz77Compress, d: lz77Decompress, big: false },
@@ -333,6 +387,10 @@ async function autoCompress(t) {
   const big = t.length > AUTO_BIG;
   const cands = [];
   cands.push(['gzip', await MODES.gzip.c(t)]);
+  if (nodeZlib) {
+    try { cands.push(['zstd', zstdCompress(t, 19)]); } catch { /* older runtime */ }
+    try { cands.push(['brotli', brotliCompress(t, 11)]); } catch { /* older runtime */ }
+  }
   if (uniqueLineRatio(t) < 0.9) {
     const ded = dedupeCompress(t);
     cands.push(['dedupe', ded]);
@@ -362,7 +420,7 @@ async function autoDecompress(s) {
   return cur;
 }
 
-const FIRST_LINE = /^(AUTO1:|LINEDUP1|LZ77:|RLE:|GZIP:|DICTv1)/;
+const FIRST_LINE = /^(AUTO1:|LINEDUP1|LZ77:|RLE:|GZIP:|DICTv1|ZSTD:|BROTLI:)/;
 
 function detectMode(s) {
   if (s.startsWith('AUTO1:')) return 'auto';
@@ -371,6 +429,8 @@ function detectMode(s) {
   if (s.startsWith('RLE:')) return 'rle';
   if (s.startsWith('GZIP:')) return 'gzip';
   if (s.startsWith('DICTv1')) return 'dictionary';
+  if (s.startsWith('ZSTD:')) return 'zstd';
+  if (s.startsWith('BROTLI:')) return 'brotli';
   return null;
 }
 
@@ -519,7 +579,8 @@ export default {
         return json({ ok: true, service: 'textpress', limits: { maxBytes: MAX_BYTES } });
       }
       if (request.method === 'GET' && url.pathname === '/modes') {
-        return json({ modes: ['auto', ...Object.keys(MODES)], reversible: true });
+        const available = Object.keys(MODES).filter((m) => !MODES[m].needsCompat || nodeZlib);
+        return json({ modes: ['auto', ...available], reversible: true, nodejs_compat: !!nodeZlib });
       }
       if (request.method === 'POST' && url.pathname === '/encode') return await handleEncode(request, url);
       if (request.method === 'POST' && url.pathname === '/decode') return await handleDecode(request, url);

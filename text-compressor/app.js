@@ -104,7 +104,7 @@ const Compressors = {
         cands.push(['dedupe', await Compressors['dedupe'].compress(t)]);
         cands.push(['rle', await Compressors['rle'].compress(t)]);
         cands.push(['dictionary', await Compressors['dictionary'].compress(t)]);
-        if(t.length <= 20000) cands.push(['lz77', await Compressors['lz77'].compress(t)]);
+        if(t.length <= 2048) cands.push(['lz77', await Compressors['lz77'].compress(t)]);
       }
       cands.sort((a,b)=>bytesOf(a[1])-bytesOf(b[1]));
       const [key, best] = cands[0];

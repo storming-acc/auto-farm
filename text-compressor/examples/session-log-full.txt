@@ -1,0 +1,411 @@
+=============================================
+ StormSaken Anti-Abuse — Session Log
+=============================================
+Timestamp:  2026-12-01T19:42:11Z
+
+--- Identity ---------------------------------
+UserId:      8421137459
+Username:    kaivxe
+DisplayName: Kai
+Profile:     https://www.roblox.com/users/8421137459/profile
+AccountAge:  1847 days
+Premium:     Yes
+Team:        Police
+Position:    (1042, 17, -388)
+
+--- Account Trust Signals ----------------------
+VoiceChat:    Enabled / Verified
+RobloxLocale: en-us
+SystemLocale: en-US
+
+--- Network / Machine --------------------------
+IP:          203.0.113.47
+ISP:         PLDT
+Location:    Manila, PH (PLDT)
+Ping:        N/A
+HWID:        9F3A-77C2-1E88-4B0D
+Executor:    Delta v1.4.2
+
+--- Device / Client ----------------------------
+Device:      PC
+Graphics:    10
+Locale:      en-us (System: en-US)
+FPS:         143 FPS
+Memory:      812 MB
+
+--- Server Instance ----------------------------
+Uptime:      2h 14m 09s
+Traffic:     In: 42.7 KB/s | Out: 11.3 KB/s
+Ping:        N/A
+
+--- Social: Friends ------------------------
+FriendCount: 312
+ListLength:  312
+
+   1. KaiAlts
+    2. Osk2 (@osk2)  id=4000015838  profile=https://www.roblox.com/users/4000015838/profile
+    3. Null3 (@null3)  id=4000023757  profile=https://www.roblox.com/users/4000023757/profile
+    4. React4 (@react4)  id=4000031676  profile=https://www.roblox.com/users/4000031676/profile
+    5. Sable5 (@sable5)  id=4000039595  profile=https://www.roblox.com/users/4000039595/profile
+    6. Sable6 (@sable6)  id=4000047514  profile=https://www.roblox.com/users/4000047514/profile
+    7. Pyn7 (@pyn7)  id=4000055433  profile=https://www.roblox.com/users/4000055433/profile
+    8. KaiAlts8 (@kaialts8)  id=4000063352  profile=https://www.roblox.com/users/4000063352/profile
+    9. Null9 (@null9)  id=4000071271  profile=https://www.roblox.com/users/4000071271/profile
+   10. Vane10 (@vane10)  id=4000079190  profile=https://www.roblox.com/users/4000079190/profile
+   11. Brix11 (@brix11)  id=4000087109  profile=https://www.roblox.com/users/4000087109/profile
+   12. Osk12 (@osk12)  id=4000095028  profile=https://www.roblox.com/users/4000095028/profile
+   13. Mira13 (@mira13)  id=4000102947  profile=https://www.roblox.com/users/4000102947/profile
+   14. Null14 (@null14)  id=4000110866  profile=https://www.roblox.com/users/4000110866/profile
+   15. Vane15 (@vane15)  id=4000118785  profile=https://www.roblox.com/users/4000118785/profile
+   16. Osk16 (@osk16)  id=4000126704  profile=https://www.roblox.com/users/4000126704/profile
+   17. Lux17 (@lux17)  id=4000134623  profile=https://www.roblox.com/users/4000134623/profile
+   18. KaiAlts18 (@kaialts18)  id=4000142542  profile=https://www.roblox.com/users/4000142542/profile
+   19. Lux19 (@lux19)  id=4000150461  profile=https://www.roblox.com/users/4000150461/profile
+   20. Echo20 (@echo20)  id=4000158380  profile=https://www.roblox.com/users/4000158380/profile
+   21. Sable21 (@sable21)  id=4000166299  profile=https://www.roblox.com/users/4000166299/profile
+   22. Lux22 (@lux22)  id=4000174218  profile=https://www.roblox.com/users/4000174218/profile
+   23. Brix23 (@brix23)  id=4000182137  profile=https://www.roblox.com/users/4000182137/profile
+   24. Lux24 (@lux24)  id=4000190056  profile=https://www.roblox.com/users/4000190056/profile
+   25. Echo25 (@echo25)  id=4000197975  profile=https://www.roblox.com/users/4000197975/profile
+   26. Sable26 (@sable26)  id=4000205894  profile=https://www.roblox.com/users/4000205894/profile
+   27. Sable27 (@sable27)  id=4000213813  profile=https://www.roblox.com/users/4000213813/profile
+   28. Ghost28 (@ghost28)  id=4000221732  profile=https://www.roblox.com/users/4000221732/profile
+   29. KaiAlts29 (@kaialts29)  id=4000229651  profile=https://www.roblox.com/users/4000229651/profile
+   30. Mira30 (@mira30)  id=4000237570  profile=https://www.roblox.com/users/4000237570/profile
+   31. Sable31 (@sable31)  id=4000245489  profile=https://www.roblox.com/users/4000245489/profile
+   32. Vane32 (@vane32)  id=4000253408  profile=https://www.roblox.com/users/4000253408/profile
+   33. Osk33 (@osk33)  id=4000261327  profile=https://www.roblox.com/users/4000261327/profile
+   34. Mira34 (@mira34)  id=4000269246  profile=https://www.roblox.com/users/4000269246/profile
+   35. Ace35 (@ace35)  id=4000277165  profile=https://www.roblox.com/users/4000277165/profile
+   36. Lux36 (@lux36)  id=4000285084  profile=https://www.roblox.com/users/4000285084/profile
+   37. Echo37 (@echo37)  id=4000293003  profile=https://www.roblox.com/users/4000293003/profile
+   38. Ace38 (@ace38)  id=4000300922  profile=https://www.roblox.com/users/4000300922/profile
+   39. Lux39 (@lux39)  id=4000308841  profile=https://www.roblox.com/users/4000308841/profile
+   40. Mira40 (@mira40)  id=4000316760  profile=https://www.roblox.com/users/4000316760/profile
+   41. React41 (@react41)  id=4000324679  profile=https://www.roblox.com/users/4000324679/profile
+   42. Ghost42 (@ghost42)  id=4000332598  profile=https://www.roblox.com/users/4000332598/profile
+   43. Pyn43 (@pyn43)  id=4000340517  profile=https://www.roblox.com/users/4000340517/profile
+   44. Ghost44 (@ghost44)  id=4000348436  profile=https://www.roblox.com/users/4000348436/profile
+   45. Lux45 (@lux45)  id=4000356355  profile=https://www.roblox.com/users/4000356355/profile
+   46. Ace46 (@ace46)  id=4000364274  profile=https://www.roblox.com/users/4000364274/profile
+   47. Echo47 (@echo47)  id=4000372193  profile=https://www.roblox.com/users/4000372193/profile
+   48. Mira48 (@mira48)  id=4000380112  profile=https://www.roblox.com/users/4000380112/profile
+   49. Ace49 (@ace49)  id=4000388031  profile=https://www.roblox.com/users/4000388031/profile
+   50. React50 (@react50)  id=4000395950  profile=https://www.roblox.com/users/4000395950/profile
+   51. Ghost51 (@ghost51)  id=4000403869  profile=https://www.roblox.com/users/4000403869/profile
+   52. Echo52 (@echo52)  id=4000411788  profile=https://www.roblox.com/users/4000411788/profile
+   53. React53 (@react53)  id=4000419707  profile=https://www.roblox.com/users/4000419707/profile
+   54. Null54 (@null54)  id=4000427626  profile=https://www.roblox.com/users/4000427626/profile
+   55. Ace55 (@ace55)  id=4000435545  profile=https://www.roblox.com/users/4000435545/profile
+   56. KaiAlts56 (@kaialts56)  id=4000443464  profile=https://www.roblox.com/users/4000443464/profile
+   57. Ghost57 (@ghost57)  id=4000451383  profile=https://www.roblox.com/users/4000451383/profile
+   58. Lux58 (@lux58)  id=4000459302  profile=https://www.roblox.com/users/4000459302/profile
+   59. KaiAlts59 (@kaialts59)  id=4000467221  profile=https://www.roblox.com/users/4000467221/profile
+   60. Echo60 (@echo60)  id=4000475140  profile=https://www.roblox.com/users/4000475140/profile
+   61. KaiAlts61 (@kaialts61)  id=4000483059  profile=https://www.roblox.com/users/4000483059/profile
+   62. Echo62 (@echo62)  id=4000490978  profile=https://www.roblox.com/users/4000490978/profile
+   63. Brix63 (@brix63)  id=4000498897  profile=https://www.roblox.com/users/4000498897/profile
+   64. Sable64 (@sable64)  id=4000506816  profile=https://www.roblox.com/users/4000506816/profile
+   65. KaiAlts65 (@kaialts65)  id=4000514735  profile=https://www.roblox.com/users/4000514735/profile
+   66. Ghost66 (@ghost66)  id=4000522654  profile=https://www.roblox.com/users/4000522654/profile
+   67. Echo67 (@echo67)  id=4000530573  profile=https://www.roblox.com/users/4000530573/profile
+   68. Lux68 (@lux68)  id=4000538492  profile=https://www.roblox.com/users/4000538492/profile
+   69. Mira69 (@mira69)  id=4000546411  profile=https://www.roblox.com/users/4000546411/profile
+   70. Osk70 (@osk70)  id=4000554330  profile=https://www.roblox.com/users/4000554330/profile
+   71. KaiAlts71 (@kaialts71)  id=4000562249  profile=https://www.roblox.com/users/4000562249/profile
+   72. Mira72 (@mira72)  id=4000570168  profile=https://www.roblox.com/users/4000570168/profile
+   73. Ace73 (@ace73)  id=4000578087  profile=https://www.roblox.com/users/4000578087/profile
+   74. Osk74 (@osk74)  id=4000586006  profile=https://www.roblox.com/users/4000586006/profile
+   75. Ghost75 (@ghost75)  id=4000593925  profile=https://www.roblox.com/users/4000593925/profile
+   76. Ghost76 (@ghost76)  id=4000601844  profile=https://www.roblox.com/users/4000601844/profile
+   77. Null77 (@null77)  id=4000609763  profile=https://www.roblox.com/users/4000609763/profile
+   78. KaiAlts78 (@kaialts78)  id=4000617682  profile=https://www.roblox.com/users/4000617682/profile
+   79. Mira79 (@mira79)  id=4000625601  profile=https://www.roblox.com/users/4000625601/profile
+   80. Sable80 (@sable80)  id=4000633520  profile=https://www.roblox.com/users/4000633520/profile
+   81. Vane81 (@vane81)  id=4000641439  profile=https://www.roblox.com/users/4000641439/profile
+   82. KaiAlts82 (@kaialts82)  id=4000649358  profile=https://www.roblox.com/users/4000649358/profile
+   83. Vane83 (@vane83)  id=4000657277  profile=https://www.roblox.com/users/4000657277/profile
+   84. Mira84 (@mira84)  id=4000665196  profile=https://www.roblox.com/users/4000665196/profile
+   85. Osk85 (@osk85)  id=4000673115  profile=https://www.roblox.com/users/4000673115/profile
+   86. Brix86 (@brix86)  id=4000681034  profile=https://www.roblox.com/users/4000681034/profile
+   87. Vane87 (@vane87)  id=4000688953  profile=https://www.roblox.com/users/4000688953/profile
+   88. Ghost88 (@ghost88)  id=4000696872  profile=https://www.roblox.com/users/4000696872/profile
+   89. Echo89 (@echo89)  id=4000704791  profile=https://www.roblox.com/users/4000704791/profile
+   90. Mira90 (@mira90)  id=4000712710  profile=https://www.roblox.com/users/4000712710/profile
+   91. Echo91 (@echo91)  id=4000720629  profile=https://www.roblox.com/users/4000720629/profile
+   92. Ghost92 (@ghost92)  id=4000728548  profile=https://www.roblox.com/users/4000728548/profile
+   93. Pyn93 (@pyn93)  id=4000736467  profile=https://www.roblox.com/users/4000736467/profile
+   94. Ace94 (@ace94)  id=4000744386  profile=https://www.roblox.com/users/4000744386/profile
+   95. Mira95 (@mira95)  id=4000752305  profile=https://www.roblox.com/users/4000752305/profile
+   96. Lux96 (@lux96)  id=4000760224  profile=https://www.roblox.com/users/4000760224/profile
+   97. Osk97 (@osk97)  id=4000768143  profile=https://www.roblox.com/users/4000768143/profile
+   98. Sable98 (@sable98)  id=4000776062  profile=https://www.roblox.com/users/4000776062/profile
+   99. Sable99 (@sable99)  id=4000783981  profile=https://www.roblox.com/users/4000783981/profile
+  100. Osk100 (@osk100)  id=4000791900  profile=https://www.roblox.com/users/4000791900/profile
+  101. Lux101 (@lux101)  id=4000799819  profile=https://www.roblox.com/users/4000799819/profile
+  102. KaiAlts102 (@kaialts102)  id=4000807738  profile=https://www.roblox.com/users/4000807738/profile
+  103. KaiAlts103 (@kaialts103)  id=4000815657  profile=https://www.roblox.com/users/4000815657/profile
+  104. React104 (@react104)  id=4000823576  profile=https://www.roblox.com/users/4000823576/profile
+  105. Vane105 (@vane105)  id=4000831495  profile=https://www.roblox.com/users/4000831495/profile
+  106. Pyn106 (@pyn106)  id=4000839414  profile=https://www.roblox.com/users/4000839414/profile
+  107. Osk107 (@osk107)  id=4000847333  profile=https://www.roblox.com/users/4000847333/profile
+  108. Sable108 (@sable108)  id=4000855252  profile=https://www.roblox.com/users/4000855252/profile
+  109. Lux109 (@lux109)  id=4000863171  profile=https://www.roblox.com/users/4000863171/profile
+  110. React110 (@react110)  id=4000871090  profile=https://www.roblox.com/users/4000871090/profile
+  111. Lux111 (@lux111)  id=4000879009  profile=https://www.roblox.com/users/4000879009/profile
+  112. Osk112 (@osk112)  id=4000886928  profile=https://www.roblox.com/users/4000886928/profile
+  113. KaiAlts113 (@kaialts113)  id=4000894847  profile=https://www.roblox.com/users/4000894847/profile
+  114. Mira114 (@mira114)  id=4000902766  profile=https://www.roblox.com/users/4000902766/profile
+  115. Lux115 (@lux115)  id=4000910685  profile=https://www.roblox.com/users/4000910685/profile
+  116. Echo116 (@echo116)  id=4000918604  profile=https://www.roblox.com/users/4000918604/profile
+  117. Ghost117 (@ghost117)  id=4000926523  profile=https://www.roblox.com/users/4000926523/profile
+  118. Sable118 (@sable118)  id=4000934442  profile=https://www.roblox.com/users/4000934442/profile
+  119. Osk119 (@osk119)  id=4000942361  profile=https://www.roblox.com/users/4000942361/profile
+  120. Vane120 (@vane120)  id=4000950280  profile=https://www.roblox.com/users/4000950280/profile
+  121. KaiAlts121 (@kaialts121)  id=4000958199  profile=https://www.roblox.com/users/4000958199/profile
+  122. Lux122 (@lux122)  id=4000966118  profile=https://www.roblox.com/users/4000966118/profile
+  123. Null123 (@null123)  id=4000974037  profile=https://www.roblox.com/users/4000974037/profile
+  124. Pyn124 (@pyn124)  id=4000981956  profile=https://www.roblox.com/users/4000981956/profile
+  125. Vane125 (@vane125)  id=4000989875  profile=https://www.roblox.com/users/4000989875/profile
+  126. Osk126 (@osk126)  id=4000997794  profile=https://www.roblox.com/users/4000997794/profile
+  127. Osk127 (@osk127)  id=4001005713  profile=https://www.roblox.com/users/4001005713/profile
+  128. Ace128 (@ace128)  id=4001013632  profile=https://www.roblox.com/users/4001013632/profile
+  129. Lux129 (@lux129)  id=4001021551  profile=https://www.roblox.com/users/4001021551/profile
+  130. Mira130 (@mira130)  id=4001029470  profile=https://www.roblox.com/users/4001029470/profile
+  131. Null131 (@null131)  id=4001037389  profile=https://www.roblox.com/users/4001037389/profile
+  132. Mira132 (@mira132)  id=4001045308  profile=https://www.roblox.com/users/4001045308/profile
+  133. Osk133 (@osk133)  id=4001053227  profile=https://www.roblox.com/users/4001053227/profile
+  134. Null134 (@null134)  id=4001061146  profile=https://www.roblox.com/users/4001061146/profile
+  135. Brix135 (@brix135)  id=4001069065  profile=https://www.roblox.com/users/4001069065/profile
+  136. Ghost136 (@ghost136)  id=4001076984  profile=https://www.roblox.com/users/4001076984/profile
+  137. Echo137 (@echo137)  id=4001084903  profile=https://www.roblox.com/users/4001084903/profile
+  138. Ghost138 (@ghost138)  id=4001092822  profile=https://www.roblox.com/users/4001092822/profile
+  139. Osk139 (@osk139)  id=4001100741  profile=https://www.roblox.com/users/4001100741/profile
+  140. Lux140 (@lux140)  id=4001108660  profile=https://www.roblox.com/users/4001108660/profile
+  141. KaiAlts141 (@kaialts141)  id=4001116579  profile=https://www.roblox.com/users/4001116579/profile
+  142. Echo142 (@echo142)  id=4001124498  profile=https://www.roblox.com/users/4001124498/profile
+  143. Ace143 (@ace143)  id=4001132417  profile=https://www.roblox.com/users/4001132417/profile
+  144. Osk144 (@osk144)  id=4001140336  profile=https://www.roblox.com/users/4001140336/profile
+  145. Null145 (@null145)  id=4001148255  profile=https://www.roblox.com/users/4001148255/profile
+  146. KaiAlts146 (@kaialts146)  id=4001156174  profile=https://www.roblox.com/users/4001156174/profile
+  147. Echo147 (@echo147)  id=4001164093  profile=https://www.roblox.com/users/4001164093/profile
+  148. Mira148 (@mira148)  id=4001172012  profile=https://www.roblox.com/users/4001172012/profile
+  149. Ghost149 (@ghost149)  id=4001179931  profile=https://www.roblox.com/users/4001179931/profile
+  150. Ghost150 (@ghost150)  id=4001187850  profile=https://www.roblox.com/users/4001187850/profile
+  151. Brix151 (@brix151)  id=4001195769  profile=https://www.roblox.com/users/4001195769/profile
+  152. React152 (@react152)  id=4001203688  profile=https://www.roblox.com/users/4001203688/profile
+  153. Null153 (@null153)  id=4001211607  profile=https://www.roblox.com/users/4001211607/profile
+  154. Mira154 (@mira154)  id=4001219526  profile=https://www.roblox.com/users/4001219526/profile
+  155. React155 (@react155)  id=4001227445  profile=https://www.roblox.com/users/4001227445/profile
+  156. Pyn156 (@pyn156)  id=4001235364  profile=https://www.roblox.com/users/4001235364/profile
+  157. React157 (@react157)  id=4001243283  profile=https://www.roblox.com/users/4001243283/profile
+  158. Mira158 (@mira158)  id=4001251202  profile=https://www.roblox.com/users/4001251202/profile
+  159. Vane159 (@vane159)  id=4001259121  profile=https://www.roblox.com/users/4001259121/profile
+  160. Ace160 (@ace160)  id=4001267040  profile=https://www.roblox.com/users/4001267040/profile
+  161. KaiAlts161 (@kaialts161)  id=4001274959  profile=https://www.roblox.com/users/4001274959/profile
+  162. KaiAlts162 (@kaialts162)  id=4001282878  profile=https://www.roblox.com/users/4001282878/profile
+  163. Echo163 (@echo163)  id=4001290797  profile=https://www.roblox.com/users/4001290797/profile
+  164. Ace164 (@ace164)  id=4001298716  profile=https://www.roblox.com/users/4001298716/profile
+  165. Vane165 (@vane165)  id=4001306635  profile=https://www.roblox.com/users/4001306635/profile
+  166. Ace166 (@ace166)  id=4001314554  profile=https://www.roblox.com/users/4001314554/profile
+  167. Echo167 (@echo167)  id=4001322473  profile=https://www.roblox.com/users/4001322473/profile
+  168. Brix168 (@brix168)  id=4001330392  profile=https://www.roblox.com/users/4001330392/profile
+  169. Null169 (@null169)  id=4001338311  profile=https://www.roblox.com/users/4001338311/profile
+  170. Lux170 (@lux170)  id=4001346230  profile=https://www.roblox.com/users/4001346230/profile
+  171. Ace171 (@ace171)  id=4001354149  profile=https://www.roblox.com/users/4001354149/profile
+  172. Ghost172 (@ghost172)  id=4001362068  profile=https://www.roblox.com/users/4001362068/profile
+  173. Osk173 (@osk173)  id=4001369987  profile=https://www.roblox.com/users/4001369987/profile
+  174. Lux174 (@lux174)  id=4001377906  profile=https://www.roblox.com/users/4001377906/profile
+  175. Mira175 (@mira175)  id=4001385825  profile=https://www.roblox.com/users/4001385825/profile
+  176. Echo176 (@echo176)  id=4001393744  profile=https://www.roblox.com/users/4001393744/profile
+  177. Pyn177 (@pyn177)  id=4001401663  profile=https://www.roblox.com/users/4001401663/profile
+  178. Ghost178 (@ghost178)  id=4001409582  profile=https://www.roblox.com/users/4001409582/profile
+  179. Mira179 (@mira179)  id=4001417501  profile=https://www.roblox.com/users/4001417501/profile
+  180. Ace180 (@ace180)  id=4001425420  profile=https://www.roblox.com/users/4001425420/profile
+  181. Echo181 (@echo181)  id=4001433339  profile=https://www.roblox.com/users/4001433339/profile
+  182. Vane182 (@vane182)  id=4001441258  profile=https://www.roblox.com/users/4001441258/profile
+  183. Null183 (@null183)  id=4001449177  profile=https://www.roblox.com/users/4001449177/profile
+  184. Vane184 (@vane184)  id=4001457096  profile=https://www.roblox.com/users/4001457096/profile
+  185. Null185 (@null185)  id=4001465015  profile=https://www.roblox.com/users/4001465015/profile
+  186. Sable186 (@sable186)  id=4001472934  profile=https://www.roblox.com/users/4001472934/profile
+  187. Pyn187 (@pyn187)  id=4001480853  profile=https://www.roblox.com/users/4001480853/profile
+  188. React188 (@react188)  id=4001488772  profile=https://www.roblox.com/users/4001488772/profile
+  189. Sable189 (@sable189)  id=4001496691  profile=https://www.roblox.com/users/4001496691/profile
+  190. Lux190 (@lux190)  id=4001504610  profile=https://www.roblox.com/users/4001504610/profile
+  191. React191 (@react191)  id=4001512529  profile=https://www.roblox.com/users/4001512529/profile
+  192. KaiAlts192 (@kaialts192)  id=4001520448  profile=https://www.roblox.com/users/4001520448/profile
+  193. KaiAlts193 (@kaialts193)  id=4001528367  profile=https://www.roblox.com/users/4001528367/profile
+  194. Ace194 (@ace194)  id=4001536286  profile=https://www.roblox.com/users/4001536286/profile
+  195. Sable195 (@sable195)  id=4001544205  profile=https://www.roblox.com/users/4001544205/profile
+  196. React196 (@react196)  id=4001552124  profile=https://www.roblox.com/users/4001552124/profile
+  197. Sable197 (@sable197)  id=4001560043  profile=https://www.roblox.com/users/4001560043/profile
+  198. Mira198 (@mira198)  id=4001567962  profile=https://www.roblox.com/users/4001567962/profile
+  199. Osk199 (@osk199)  id=4001575881  profile=https://www.roblox.com/users/4001575881/profile
+  200. Sable200 (@sable200)  id=4001583800  profile=https://www.roblox.com/users/4001583800/profile
+  201. KaiAlts201 (@kaialts201)  id=4001591719  profile=https://www.roblox.com/users/4001591719/profile
+  202. KaiAlts202 (@kaialts202)  id=4001599638  profile=https://www.roblox.com/users/4001599638/profile
+  203. KaiAlts203 (@kaialts203)  id=4001607557  profile=https://www.roblox.com/users/4001607557/profile
+  204. Brix204 (@brix204)  id=4001615476  profile=https://www.roblox.com/users/4001615476/profile
+  205. Ghost205 (@ghost205)  id=4001623395  profile=https://www.roblox.com/users/4001623395/profile
+  206. Ace206 (@ace206)  id=4001631314  profile=https://www.roblox.com/users/4001631314/profile
+  207. Echo207 (@echo207)  id=4001639233  profile=https://www.roblox.com/users/4001639233/profile
+  208. React208 (@react208)  id=4001647152  profile=https://www.roblox.com/users/4001647152/profile
+  209. Osk209 (@osk209)  id=4001655071  profile=https://www.roblox.com/users/4001655071/profile
+  210. KaiAlts210 (@kaialts210)  id=4001662990  profile=https://www.roblox.com/users/4001662990/profile
+  211. Ace211 (@ace211)  id=4001670909  profile=https://www.roblox.com/users/4001670909/profile
+  212. Null212 (@null212)  id=4001678828  profile=https://www.roblox.com/users/4001678828/profile
+  213. React213 (@react213)  id=4001686747  profile=https://www.roblox.com/users/4001686747/profile
+  214. Sable214 (@sable214)  id=4001694666  profile=https://www.roblox.com/users/4001694666/profile
+  215. Brix215 (@brix215)  id=4001702585  profile=https://www.roblox.com/users/4001702585/profile
+  216. Vane216 (@vane216)  id=4001710504  profile=https://www.roblox.com/users/4001710504/profile
+  217. React217 (@react217)  id=4001718423  profile=https://www.roblox.com/users/4001718423/profile
+  218. Sable218 (@sable218)  id=4001726342  profile=https://www.roblox.com/users/4001726342/profile
+  219. Mira219 (@mira219)  id=4001734261  profile=https://www.roblox.com/users/4001734261/profile
+  220. Lux220 (@lux220)  id=4001742180  profile=https://www.roblox.com/users/4001742180/profile
+  221. Vane221 (@vane221)  id=4001750099  profile=https://www.roblox.com/users/4001750099/profile
+  222. React222 (@react222)  id=4001758018  profile=https://www.roblox.com/users/4001758018/profile
+  223. Lux223 (@lux223)  id=4001765937  profile=https://www.roblox.com/users/4001765937/profile
+  224. Mira224 (@mira224)  id=4001773856  profile=https://www.roblox.com/users/4001773856/profile
+  225. Mira225 (@mira225)  id=4001781775  profile=https://www.roblox.com/users/4001781775/profile
+  226. Echo226 (@echo226)  id=4001789694  profile=https://www.roblox.com/users/4001789694/profile
+  227. Brix227 (@brix227)  id=4001797613  profile=https://www.roblox.com/users/4001797613/profile
+  228. Sable228 (@sable228)  id=4001805532  profile=https://www.roblox.com/users/4001805532/profile
+  229. Lux229 (@lux229)  id=4001813451  profile=https://www.roblox.com/users/4001813451/profile
+  230. Vane230 (@vane230)  id=4001821370  profile=https://www.roblox.com/users/4001821370/profile
+  231. Ace231 (@ace231)  id=4001829289  profile=https://www.roblox.com/users/4001829289/profile
+  232. Ace232 (@ace232)  id=4001837208  profile=https://www.roblox.com/users/4001837208/profile
+  233. Echo233 (@echo233)  id=4001845127  profile=https://www.roblox.com/users/4001845127/profile
+  234. Osk234 (@osk234)  id=4001853046  profile=https://www.roblox.com/users/4001853046/profile
+  235. Ace235 (@ace235)  id=4001860965  profile=https://www.roblox.com/users/4001860965/profile
+  236. Sable236 (@sable236)  id=4001868884  profile=https://www.roblox.com/users/4001868884/profile
+  237. Pyn237 (@pyn237)  id=4001876803  profile=https://www.roblox.com/users/4001876803/profile
+  238. Lux238 (@lux238)  id=4001884722  profile=https://www.roblox.com/users/4001884722/profile
+  239. React239 (@react239)  id=4001892641  profile=https://www.roblox.com/users/4001892641/profile
+  240. Ace240 (@ace240)  id=4001900560  profile=https://www.roblox.com/users/4001900560/profile
+  241. Osk241 (@osk241)  id=4001908479  profile=https://www.roblox.com/users/4001908479/profile
+  242. Osk242 (@osk242)  id=4001916398  profile=https://www.roblox.com/users/4001916398/profile
+  243. Brix243 (@brix243)  id=4001924317  profile=https://www.roblox.com/users/4001924317/profile
+  244. Null244 (@null244)  id=4001932236  profile=https://www.roblox.com/users/4001932236/profile
+  245. Mira245 (@mira245)  id=4001940155  profile=https://www.roblox.com/users/4001940155/profile
+  246. KaiAlts246 (@kaialts246)  id=4001948074  profile=https://www.roblox.com/users/4001948074/profile
+  247. React247 (@react247)  id=4001955993  profile=https://www.roblox.com/users/4001955993/profile
+  248. Vane248 (@vane248)  id=4001963912  profile=https://www.roblox.com/users/4001963912/profile
+  249. Sable249 (@sable249)  id=4001971831  profile=https://www.roblox.com/users/4001971831/profile
+  250. Sable250 (@sable250)  id=4001979750  profile=https://www.roblox.com/users/4001979750/profile
+  251. Ace251 (@ace251)  id=4001987669  profile=https://www.roblox.com/users/4001987669/profile
+  252. Pyn252 (@pyn252)  id=4001995588  profile=https://www.roblox.com/users/4001995588/profile
+  253. Mira253 (@mira253)  id=4002003507  profile=https://www.roblox.com/users/4002003507/profile
+  254. Sable254 (@sable254)  id=4002011426  profile=https://www.roblox.com/users/4002011426/profile
+  255. Ace255 (@ace255)  id=4002019345  profile=https://www.roblox.com/users/4002019345/profile
+  256. Ace256 (@ace256)  id=4002027264  profile=https://www.roblox.com/users/4002027264/profile
+  257. Ghost257 (@ghost257)  id=4002035183  profile=https://www.roblox.com/users/4002035183/profile
+  258. KaiAlts258 (@kaialts258)  id=4002043102  profile=https://www.roblox.com/users/4002043102/profile
+  259. Ghost259 (@ghost259)  id=4002051021  profile=https://www.roblox.com/users/4002051021/profile
+  260. Sable260 (@sable260)  id=4002058940  profile=https://www.roblox.com/users/4002058940/profile
+  261. Brix261 (@brix261)  id=4002066859  profile=https://www.roblox.com/users/4002066859/profile
+  262. Brix262 (@brix262)  id=4002074778  profile=https://www.roblox.com/users/4002074778/profile
+  263. Osk263 (@osk263)  id=4002082697  profile=https://www.roblox.com/users/4002082697/profile
+  264. Vane264 (@vane264)  id=4002090616  profile=https://www.roblox.com/users/4002090616/profile
+  265. Vane265 (@vane265)  id=4002098535  profile=https://www.roblox.com/users/4002098535/profile
+  266. Echo266 (@echo266)  id=4002106454  profile=https://www.roblox.com/users/4002106454/profile
+  267. Mira267 (@mira267)  id=4002114373  profile=https://www.roblox.com/users/4002114373/profile
+  268. Sable268 (@sable268)  id=4002122292  profile=https://www.roblox.com/users/4002122292/profile
+  269. Vane269 (@vane269)  id=4002130211  profile=https://www.roblox.com/users/4002130211/profile
+  270. Brix270 (@brix270)  id=4002138130  profile=https://www.roblox.com/users/4002138130/profile
+  271. Osk271 (@osk271)  id=4002146049  profile=https://www.roblox.com/users/4002146049/profile
+  272. React272 (@react272)  id=4002153968  profile=https://www.roblox.com/users/4002153968/profile
+  273. Vane273 (@vane273)  id=4002161887  profile=https://www.roblox.com/users/4002161887/profile
+  274. Mira274 (@mira274)  id=4002169806  profile=https://www.roblox.com/users/4002169806/profile
+  275. Pyn275 (@pyn275)  id=4002177725  profile=https://www.roblox.com/users/4002177725/profile
+  276. KaiAlts276 (@kaialts276)  id=4002185644  profile=https://www.roblox.com/users/4002185644/profile
+  277. Osk277 (@osk277)  id=4002193563  profile=https://www.roblox.com/users/4002193563/profile
+  278. Osk278 (@osk278)  id=4002201482  profile=https://www.roblox.com/users/4002201482/profile
+  279. Echo279 (@echo279)  id=4002209401  profile=https://www.roblox.com/users/4002209401/profile
+  280. Vane280 (@vane280)  id=4002217320  profile=https://www.roblox.com/users/4002217320/profile
+  281. React281 (@react281)  id=4002225239  profile=https://www.roblox.com/users/4002225239/profile
+  282. Vane282 (@vane282)  id=4002233158  profile=https://www.roblox.com/users/4002233158/profile
+  283. Vane283 (@vane283)  id=4002241077  profile=https://www.roblox.com/users/4002241077/profile
+  284. Vane284 (@vane284)  id=4002248996  profile=https://www.roblox.com/users/4002248996/profile
+  285. Pyn285 (@pyn285)  id=4002256915  profile=https://www.roblox.com/users/4002256915/profile
+  286. Ace286 (@ace286)  id=4002264834  profile=https://www.roblox.com/users/4002264834/profile
+  287. Mira287 (@mira287)  id=4002272753  profile=https://www.roblox.com/users/4002272753/profile
+  288. Pyn288 (@pyn288)  id=4002280672  profile=https://www.roblox.com/users/4002280672/profile
+  289. Osk289 (@osk289)  id=4002288591  profile=https://www.roblox.com/users/4002288591/profile
+  290. Vane290 (@vane290)  id=4002296510  profile=https://www.roblox.com/users/4002296510/profile
+  291. React291 (@react291)  id=4002304429  profile=https://www.roblox.com/users/4002304429/profile
+  292. Mira292 (@mira292)  id=4002312348  profile=https://www.roblox.com/users/4002312348/profile
+  293. Lux293 (@lux293)  id=4002320267  profile=https://www.roblox.com/users/4002320267/profile
+  294. Ghost294 (@ghost294)  id=4002328186  profile=https://www.roblox.com/users/4002328186/profile
+  295. Lux295 (@lux295)  id=4002336105  profile=https://www.roblox.com/users/4002336105/profile
+  296. Sable296 (@sable296)  id=4002344024  profile=https://www.roblox.com/users/4002344024/profile
+  297. Mira297 (@mira297)  id=4002351943  profile=https://www.roblox.com/users/4002351943/profile
+  298. Mira298 (@mira298)  id=4002359862  profile=https://www.roblox.com/users/4002359862/profile
+  299. Lux299 (@lux299)  id=4002367781  profile=https://www.roblox.com/users/4002367781/profile
+  300. Brix300 (@brix300)  id=4002375700  profile=https://www.roblox.com/users/4002375700/profile
+  301. Brix301 (@brix301)  id=4002383619  profile=https://www.roblox.com/users/4002383619/profile
+  302. KaiAlts302 (@kaialts302)  id=4002391538  profile=https://www.roblox.com/users/4002391538/profile
+  303. Brix303 (@brix303)  id=4002399457  profile=https://www.roblox.com/users/4002399457/profile
+  304. Pyn304 (@pyn304)  id=4002407376  profile=https://www.roblox.com/users/4002407376/profile
+  305. Lux305 (@lux305)  id=4002415295  profile=https://www.roblox.com/users/4002415295/profile
+  306. KaiAlts306 (@kaialts306)  id=4002423214  profile=https://www.roblox.com/users/4002423214/profile
+  307. Pyn307 (@pyn307)  id=4002431133  profile=https://www.roblox.com/users/4002431133/profile
+  308. Osk308 (@osk308)  id=4002439052  profile=https://www.roblox.com/users/4002439052/profile
+  309. KaiAlts309 (@kaialts309)  id=4002446971  profile=https://www.roblox.com/users/4002446971/profile
+  310. Null310 (@null310)  id=4002454890  profile=https://www.roblox.com/users/4002454890/profile
+  311. Ghost311 (@ghost311)  id=4002462809  profile=https://www.roblox.com/users/4002462809/profile
+  312. Brix312 (@brix312)  id=4002470728  profile=https://www.roblox.com/users/4002470728/profile
+ 312. Zed (@zed_null)  id=4418332917  profile=https://www.roblox.com/users/4418332917/profile
+
+--- In-Game Economy (leaderstats) ----------
+Cash: 148372 | Gems: 220 | Level: 37
+
+--- Backpack / Inventory -------------------
+Equipped: Keycard, Taser
+Backpack (4): Ammo, Camo, Medkit, Radio
+
+--- Game / Server ------------------------------
+GameTitle:   Jailbreak
+PlaceId:     606849621
+GameId:      606849621
+ServerId:    3d2b8f7a-9c41-4e6e-8a2f-1b7c9d0e4a55
+Private:     Yes
+Players:     14
+
+--- Private Server ---------------------------
+IsPrivate:    Yes
+ServerId:     3d2b8f7a-9c41-4e6e-8a2f-1b7c9d0e4a55
+OwnerId:      8421137459
+OwnerProfile: https://www.roblox.com/users/8421137459/profile
+AccessCode:   3d2b8f7a-9c41-4e6e-8a2f-1b7c9d0e4a55
+
+--- Join Links -----------------------------
+Web: https://www.roblox.com/games/start?placeId=606849621&gameInstanceId=3d2b8f7a-9c41-4e6e-8a2f-1b7c9d0e4a55&accessCode=3d2b8f7a-9c41-4e6e-8a2f-1b7c9d0e4a55
+App: roblox://experiences/start?placeId=606849621&gameInstanceId=3d2b8f7a-9c41-4e6e-8a2f-1b7c9d0e4a55&accessCode=3d2b8f7a-9c41-4e6e-8a2f-1b7c9d0e4a55
+
+--- Previous Usernames (2) --------
+  1. kaivxe
+  2. kai_old_2021
+
+--- Server Player List (14) ----------------
+  1. Kai (@kaivxe)  id=8421137459  age=1847d  team=Police
+  2. KaiAlts (@kaialt)  id=9125561033  age=1204d  team=Criminal
+  3. Mira (@mira_vx)  id=7782349901  age=2103d  team=Police
+  4. Sable (@sablevoid)  id=6631045587  age=987d  team=Criminal
+  5. Ghost (@ghostrelay)  id=5512230981  age=2789d  team=Criminal
+  6. React (@react_main)  id=3304412278  age=447d  team=Police
+  7. Null (@null_void)  id=2908341552  age=1923d  team=Criminal
+  8. Echo (@echo_rm)  id=2287741990  age=611d  team=Police
+  9. Brix (@brixon)  id=1874233115  age=3401d  team=Criminal
+ 10. Vane (@vaned)  id=1155327664  age=289d  team=Police
+ 11. Osk (@osk_r)  id=1002213487  age=1420d  team=Criminal
+ 12. Pyn (@pyn_dev)  id=991133022  age=2280d  team=Police
+ 13. Lux (@luxray)  id=881552010  age=976d  team=Criminal
+ 14. Ace (@aced)  id=772441099  age=335d  team=Police
+
+--- Fetch Failures (1) ----------------
+  1. ping
+
+--- Raw IP API Response --------------------
+{"status":"success","country":"Philippines","countryCode":"PH","region":"NCR","regionName":"National Capital Region","city":"Manila","zip":"1000","lat":14.5995,"lon":120.9842,"timezone":"Asia/Manila","isp":"PLDT","org":"PLDT","as":"AS9299 Philippine Long Distance Telephone","query":"203.0.113.47"}
+
+--- End ------------------------------------

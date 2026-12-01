@@ -472,3 +472,54 @@ auto    0.40 MB                   -> 64.6 KB   encode  20 ms   decode   7 ms
 
 So the Worker is the right choice when another service needs compression, not as a
 replacement for running `textpress.py` on your own files.
+
+## 14. XZ mode + real-world session log measurement
+
+Added `xz` (LZMA, 64 MB dictionary window) to the Python engine, the single file and AUTO.
+Preset is chosen by size: 6 up to 1 MB, 1 above it (preset 9 costs 5 s on 8 MB for the same
+output as 6). Measured on the StormSaken session-log format:
+
+```
+session-log-sample.txt   4,045 B -> auto  2,216 B (45.2%)   steps=gzip    11 ms
+session-log-full.txt    34,027 B -> auto  6,776 B (80.1%)   steps=xz      31 ms
+history of 20 reports  680,529 B -> auto  7,404 B (98.9%)   steps=xz     113 ms
+```
+
+`xz` beat `gzip` on the 34 KB report by 8 points (80.1% vs 72.1%) because its window covers
+the whole file, not just the last 32 KB.
+
+### Storing a history instead of one file per report
+
+| approach | size |
+|---|---|
+| 20 separate gzip files | 189,860 B |
+| 20 separate xz files | 135,576 B |
+| one history, gzip | 184,169 B |
+| **one history, xz** | **7,395 B** |
+
+Gzip gains only 3% from appending because its 32 KB window cannot reach the previous 34 KB
+report. A 64 MB window sees all of it.
+
+### Worker parity
+
+With `compatibility_flags = ["nodejs_compat"]`, Workers expose `node:zlib`, which has
+**zstd and brotli but not xz**. Those were added as Worker modes:
+
+```
+                        auto    brotli   zstd    gzip    lz77
+session-log-sample      52.3%   52.7%   45.6%   44.9%    9.2%
+session-log-full        81.2%   81.3%   77.7%   72.4%   28.4%
+```
+
+So the Worker actually beats the Python path on this data (brotli q11, 16 MB window). The
+`xz` container stays Python-only; `ZSTD:`/`BROTLI:` containers are Worker-only.
+
+### AUTO tuning found while measuring
+
+- `lz77` in AUTO was limited to 20,000 chars, where it never wins but costs ~300 ms. Cap
+  lowered to 2,048 chars: the 4 KB report went from 323 ms to **11 ms** with identical
+  output.
+- xz preset 9 on an 8 MB file cost 5 s for the same size as preset 6; presets now scale.
+
+Regression after all of it: `codec.py selftest` 72/72, library round-trips 54/54,
+Worker suite 62/62, web UI zero runtime errors with the verify gate intact.

@@ -12,7 +12,7 @@ Usage:
 Modes (lossless / reversible / lossy) mirror the web app in index.html.
 """
 from __future__ import annotations
-import argparse, base64, gzip, heapq, io, json, re, sys, zlib
+import argparse, base64, gzip, heapq, io, json, lzma, os, re, sys, zlib
 from collections import Counter
 
 # ---------- clean (lossless) ----------
@@ -219,6 +219,34 @@ def dictionary_decompress(s: str) -> str:
     rev = {v: k for k, v in json.loads(parts[1]).items()}
     return re.sub(r"§([a-z]+)§", lambda m: rev.get(m.group(1), m.group(0)), "\n".join(parts[2:]))
 
+# XZ preset by input size. Preset 6 gets the full ratio win on report-sized text; above a
+# megabyte it costs seconds for a few percent, so the cheaper preset is used there.
+XZ_PRESET_SMALL = 6
+XZ_PRESET_BIG = 1
+XZ_SMALL_LIMIT = 1024 * 1024     # chars
+
+
+def xz_preset_for(text: str) -> int:
+    return XZ_PRESET_SMALL if len(text) <= XZ_SMALL_LIMIT else XZ_PRESET_BIG
+
+
+def xz_compress(t: str) -> str:
+    """LZMA/XZ: large (64 MB) dictionary window, so repeated blocks far apart still match.
+    Much better than gzip when you keep many similar reports in one file."""
+    return "XZ:" + base64.b64encode(lzma.compress(t.encode(), preset=xz_preset_for(t))).decode()
+
+def xz_decompress(s: str) -> str:
+    if s == "": return ""
+    if not s.startswith("XZ:"): raise ValueError("Not XZ data")
+    body = "".join(s[3:].split())
+    if len(body) % 4: raise ValueError("Truncated XZ data (base64 length is not a multiple of 4)")
+    raw = base64.b64decode(body, validate=True)
+    try:
+        out = lzma.decompress(raw)
+    except lzma.LZMAError as e:
+        raise ValueError("Corrupt or truncated XZ data: " + str(e))
+    return out.decode()
+
 # ---------- shrink (lossy) ----------
 ABBR = {"because":"bcuz","information":"info","approximately":"approx","development":"dev","management":"mgmt","government":"govt","environment":"env","experience":"exp","important":"imp","different":"diff","available":"avail","business":"biz","computer":"comp","technology":"tech","something":"sth","everything":"evrythg","understand":"understd","people":"ppl","about":"abt","after":"aftr","before":"b4","between":"btwn","through":"thru","without":"w/o","within":"w/in","however":"hwever","therefore":"there4","reference":"ref","description":"desc","function":"func","parameter":"param","argument":"arg","return":"ret","value":"val","number":"num","string":"str","object":"obj","array":"arr","message":"msg","error":"err","warning":"warn","success":"succ","failure":"fail","password":"pwd","username":"usr","address":"addr","example":"eg","versus":"vs","with":"w","and":"&","to":"2","you":"u","are":"r","why":"y","right":"rt","great":"gr8","later":"l8r","night":"nite","please":"pls","thanks":"thx","thankyou":"ty","hello":"hi","world":"wrld","friend":"frnd","friends":"frnds","family":"fam","school":"sch","teacher":"tchr","student":"stdnt","question":"q","answer":"ans","problem":"prob","solution":"sol","result":"res","reason":"rsn","system":"sys","program":"prog","software":"sw","hardware":"hw","internet":"net","website":"site","application":"app","document":"doc","file":"fl","folder":"fldr","picture":"pic","video":"vid","music":"mus","movie":"mov"}
 def abbreviate(t: str) -> str:
@@ -272,7 +300,7 @@ def dedupe_decompress(s: str) -> str:
 AUTO_CHAINS = [["gzip"], ["dedupe"], ["dedupe", "gzip"], ["dedupe", "rle"], ["rle"],
                ["dictionary"], ["gzip", "dedupe"]]
 AUTO_SLOW_CHAINS = [["lz77"]]          # O(n*window): only worth it, and only fast, on small text
-AUTO_SLOW_LIMIT = 20000                # chars
+AUTO_SLOW_LIMIT = 2048                 # chars — lz77 wins on tiny repetitive text, loses and costs 300ms at 4KB
 
 # AUTO picks the gzip level by how much data has to go through zlib: level 9 costs ~2.5x
 # the time of 6 on big input, but is nearly free on a small (e.g. already deduped) buffer.
@@ -314,6 +342,7 @@ def auto_compress(t: str) -> str:
         ded = MODES["dedupe"][2](t)
         cands["dedupe"] = ded
         cands["dedupe+gzip"] = _gzip_at(ded, _best_level(ded))
+    cands["xz"] = MODES["xz"][2](t)      # large-window: wins on multi-report files
     if not big:
         cands["dictionary"] = MODES["dictionary"][2](t)
         cands["rle"] = MODES["rle"][2](t)
@@ -354,6 +383,7 @@ MODES = {
     "lzw": ("Compress", "Reversible", lzw_compress, lzw_decompress),
     "rle": ("Compress", "Reversible", rle_compress, rle_decompress),
     "gzip": ("Compress", "Reversible", gzip_compress, gzip_decompress),
+    "xz": ("Compress", "Reversible", xz_compress, xz_decompress),
     "dictionary": ("Compress", "Reversible", dictionary_compress, dictionary_decompress),
     "abbreviate": ("Shrink", "Lossy", abbreviate, None),
     "remove-filler": ("Shrink", "Lossy", remove_filler, None),

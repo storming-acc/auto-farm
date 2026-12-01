@@ -30,7 +30,7 @@ const cases = {
   tabs: 'name\tvalue\tflag\n' + Array.from({ length: 200 }, (_, i) => `row${i % 5}\t${i}\tok`).join('\n'),
 };
 for (const [name, text] of Object.entries(cases)) {
-  for (const mode of ['auto', 'gzip', 'dedupe', 'rle', 'lz77', 'dictionary']) {
+  for (const mode of ['auto', 'gzip', 'dedupe', 'rle', 'lz77', 'dictionary', 'zstd', 'brotli']) {
     let enc;
     try { enc = await call(`/encode?mode=${mode}`, text); } catch (e) { ok(`${name}/${mode}`, false, 'threw: ' + e.message); continue; }
     if (enc.status !== 200) { ok(`${name}/${mode} encode`, false, 'status ' + enc.status + ': ' + (await enc.text()).slice(0, 120)); continue; }
