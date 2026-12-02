@@ -523,3 +523,43 @@ So the Worker actually beats the Python path on this data (brotli q11, 16 MB win
 
 Regression after all of it: `codec.py selftest` 72/72, library round-trips 54/54,
 Worker suite 62/62, web UI zero runtime errors with the verify gate intact.
+
+## 15. `standalone_version/` — encoder only + decoder only, no verification in the decoder
+
+```
+text-compressor/standalone_version/
+├── encoder.py            393 lines — compress only
+├── decoder.py            228 lines — restore only, no verification
+└── build_standalone.py   regenerates both from ../text_compressor.py
+```
+
+The generator copies engine functions out of `text_compressor.py` and emits a **different
+`MODES` table per side** with the other direction set to `None`, so the missing half is not
+present in the file at all:
+
+```
+grep -cE "def .*_decompress" encoder.py   -> 0
+grep -cE "def .*_compress"   decoder.py   -> 0
+```
+
+`decoder.py -m smart-clean` fails at argparse because one-way modes are not in its table.
+`encoder.py` refuses to write a one-way mode unless `--allow-lossy` is passed, since
+`decoder.py` could not restore it.
+
+The decoder has **no verification step** — no SHA-256, no `--against`, no sidecar lookup.
+It restores the container and prints the sizes. Checking against the original remains
+available in `../decode.py --against` and `../textpress.py decode --against`; the README
+says where.
+
+Tested by copying the two files alone into an empty directory:
+
+| test | result |
+|---|---|
+| 9 modes x 2 session-log samples | 18/18 identical |
+| 8 MB all-unique | 4,983,080 B, identical, 2.4 s |
+| 8 MB mixed | 810,699 B, identical, 0.6 s |
+| 8 MB all-duplicate | 102,083 B, identical, 0.4 s |
+| one-way mode without the flag | exit 1, no file written |
+| decoder fed a one-way container | exit 1, clear error |
+| stdin -> stdout pipe | identical |
+| header auto-detection | `AUTO1:xz` recognised and restored |
