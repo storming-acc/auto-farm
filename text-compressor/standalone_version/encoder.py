@@ -295,47 +295,94 @@ REVERSIBLE = ["auto", "xz", "gzip", "dedupe", "lz77", "huffman", "lzw", "rle", "
 ONE_WAY = ["smart-clean", "remove-duplicates", "minify-json", "minify-code", "strip-html",
            "abbreviate", "remove-filler", "aggressive"]
 
+# ====================================================================== folder mode
+SKIP_EXT = {
+    ".az", ".tpz", ".gz", ".xz", ".bz2", ".zip", ".7z", ".rar", ".tar", ".sha256",
+    ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico", ".pdf", ".exe", ".dll",
+    ".mp3", ".mp4", ".m4a", ".wav", ".flac", ".mov", ".avi", ".mkv", ".woff", ".woff2",
+    ".eot", ".ttf", ".otf", ".so", ".dylib", ".pyc", ".class", ".jar", ".db", ".sqlite",
+}
 
-def _b36_table():
-    return None
+
+def _human(n):
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return f"{n:,.0f} {unit}" if unit == "B" else f"{n:,.1f} {unit}"
+        n /= 1024.0
 
 
-def main(argv=None):
-    p = argparse.ArgumentParser(
-        prog="encoder.py",
-        description="TextPress standalone encoder. Compresses text; never decodes.",
-        epilog="Exit codes: 0 written, 1 error, 2 usage.",
-    )
-    p.add_argument("-i", "--input", default="-", help="input file (default: stdin)")
-    p.add_argument("-o", "--output", default="-", help="output file (default: stdout)")
-    p.add_argument("-m", "--mode", default="auto", choices=REVERSIBLE + ONE_WAY,
-                   help="compression mode (default: auto = smallest reversible result)")
-    p.add_argument("--allow-lossy", action="store_true",
-                   help="permit a one-way mode, whose output this tool's decoder cannot restore")
-    p.add_argument("--force", action="store_true", help="overwrite an existing output file")
-    p.add_argument("-q", "--quiet", action="store_true", help="no summary line")
-    p.add_argument("--list", action="store_true", help="list modes and exit")
-    a = p.parse_args(argv)
+def _walk(root, recursive=True, include_hidden=False):
+    """Every file under root worth looking at; dotfolders, links and node_modules skipped."""
+    out = []
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        if not include_hidden:
+            dirnames[:] = [d for d in dirnames
+                           if not d.startswith(".") and d != "node_modules"
+                           and not os.path.islink(os.path.join(dirpath, d))]
+        if not recursive:
+            dirnames[:] = []
+        for name in filenames:
+            if name.startswith(".tptmp-"):
+                continue
+            if not include_hidden and name.startswith("."):
+                continue
+            full = os.path.join(dirpath, name)
+            if os.path.isfile(full):
+                out.append(full)
+    out.sort()
+    return out
 
-    if a.list:
-        print("reversible (restorable with decoder.py):")
-        for m in REVERSIBLE:
-            print(f"  {m}")
-        print("one-way (decoder.py CANNOT restore these):")
-        for m in ONE_WAY:
-            print(f"  {m}")
-        return 0
 
-    if a.mode in ONE_WAY and not a.allow_lossy:
-        print(f"error: {a.mode!r} is one-way — decoder.py cannot restore it.\n"
-              f"       pass --allow-lossy if that is what you want, or use a reversible mode:\n"
-              f"       {', '.join(REVERSIBLE)}", file=sys.stderr)
-        return 1
+def _write(path, data, mode=None):
+    import tempfile
+    d = os.path.dirname(os.path.abspath(path)) or "."
+    if mode is None:
+        umask = os.umask(0)
+        os.umask(umask)
+        mode = 0o666 & ~umask
+    fd, tmp = tempfile.mkstemp(dir=d, prefix=".tptmp-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp, mode)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
+
+def _mode_of(path):
+    try:
+        return os.stat(path).st_mode & 0o777
+    except OSError:
+        return None
+
+
+def _sidecar(out_path, original, packed, mode):
+    import hashlib
+    import json as _json
+    p = out_path + ".sha256"
+    meta = {"codec": "textpress/1", "mode": mode, "steps": [mode],
+            "original_bytes": len(original),
+            "original_sha256": hashlib.sha256(original).hexdigest(),
+            "packed_bytes": len(packed),
+            "packed_sha256": hashlib.sha256(packed).hexdigest()}
+    _write(p, (_json.dumps(meta, indent=2) + "\n").encode())
+
+
+CONTAINER_TAGS = ("AUTO1:", "LINEDUP1\n", "LZ77:", "HUFFMANv1\n", "LZWv1\n", "RLE:",
+                  "GZIP:", "XZ:", "DICTv1\n")
+
+
+def _one_file(a):
     if a.output != "-" and os.path.exists(a.output) and not a.force:
         print(f"error: {a.output} exists — pass --force to overwrite", file=sys.stderr)
         return 1
-
     try:
         raw = sys.stdin.buffer.read() if a.input == "-" else open(a.input, "rb").read()
         text = raw.decode("utf-8")
@@ -360,21 +407,7 @@ def main(argv=None):
         sys.stdout.buffer.write(packed)
         sys.stdout.flush()
     else:
-        import tempfile
-        d = os.path.dirname(os.path.abspath(a.output)) or "."
-        fd, tmp = tempfile.mkstemp(dir=d, prefix=".encoder-", suffix=".tmp")
-        try:
-            with os.fdopen(fd, "wb") as f:
-                f.write(packed)
-                f.flush()
-                os.fsync(f.fileno())
-            os.replace(tmp, a.output)
-        except BaseException:
-            try:
-                os.unlink(tmp)
-            except OSError:
-                pass
-            raise
+        _write(a.output, packed, _mode_of(a.input) if a.input != "-" else None)
 
     if not a.quiet:
         saved = (1 - len(packed) / len(raw)) * 100 if raw else 0.0
@@ -382,6 +415,122 @@ def main(argv=None):
         print(f"{len(raw):,} -> {len(packed):,} bytes  saved {saved:.1f}%  "
               f"mode={a.mode} steps={steps}  {ms/1000:.2f}s", file=sys.stderr)
     return 0
+
+
+def _folder(a):
+    """Compress every text file in a folder. Never deletes, never overwrites."""
+    if not os.path.isdir(a.dir):
+        print(f"error: {a.dir} is not a folder", file=sys.stderr)
+        return 2
+    files = [p for p in _walk(a.dir, recursive=not a.no_recursive,
+                              include_hidden=a.include_hidden)
+             if os.path.splitext(p)[1].lower() not in SKIP_EXT
+             and not p.endswith(a.suffix)]
+    if not files:
+        print(f"error: no text files found under {a.dir}", file=sys.stderr)
+        return 1
+
+    import time as _time
+    t_start = _time.time()
+    done = skipped = failed = 0
+    total_in = total_out = 0
+    width = len(str(len(files)))
+    for i, path in enumerate(files, 1):
+        tag = f"[{i:>{width}}/{len(files)}]"
+        dst = path + a.suffix
+        try:
+            original = open(path, "rb").read()
+        except OSError as e:
+            failed += 1
+            print(f"{tag} FAIL  {path}: {e}", file=sys.stderr)
+            continue
+        if not original:
+            skipped += 1
+            continue
+        if original.startswith(tuple(t.encode() for t in CONTAINER_TAGS)):
+            skipped += 1
+            if not a.quiet:
+                print(f"{tag} skip  {path}: already compressed", file=sys.stderr)
+            continue
+        try:
+            text = original.decode("utf-8")
+        except UnicodeDecodeError as e:
+            skipped += 1
+            if not a.quiet:
+                print(f"{tag} skip  {path}: not UTF-8 text (byte {e.start})", file=sys.stderr)
+            continue
+        if os.path.exists(dst) and not a.force:
+            skipped += 1
+            if not a.quiet:
+                print(f"{tag} skip  {path}: {os.path.basename(dst)} exists (--force)",
+                      file=sys.stderr)
+            continue
+        try:
+            packed_text = MODES[a.mode][2](text)
+        except Exception as e:                                 # noqa: BLE001
+            failed += 1
+            print(f"{tag} FAIL  {path}: {a.mode} failed: {e}", file=sys.stderr)
+            continue
+        packed = packed_text.encode()
+        _write(dst, packed, _mode_of(path))
+        _sidecar(dst, original, packed, a.mode)      # the decoder compares against this
+        done += 1
+        total_in += len(original)
+        total_out += len(packed)
+        if not a.quiet:
+            pct = 100 * (1 - len(packed) / len(original))
+            print(f"{tag} {_human(len(original)):>9} -> {_human(len(packed)):>9}  "
+                  f"{pct:5.1f}% saved  {path}", file=sys.stderr)
+
+    saved = (1 - total_out / total_in) * 100 if total_in else 0.0
+    if not a.quiet:
+        print(f"# encoded {done} files, {skipped} skipped, {failed} failed  "
+              f"({_human(total_in)} -> {_human(total_out)}, saved {saved:.1f}%, "
+              f"{_time.time() - t_start:.1f}s)", file=sys.stderr)
+        print("# this tool cannot verify — run decoder.py --dir to check the output",
+              file=sys.stderr)
+    return 0 if failed == 0 else 1
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(
+        prog="encoder.py",
+        description="TextPress standalone encoder. Compresses text; never decodes.",
+        epilog="Exit codes: 0 written, 1 error, 2 usage.",
+    )
+    p.add_argument("-i", "--input", default="-", help="input file (default: stdin)")
+    p.add_argument("-o", "--output", default="-", help="output file (default: stdout)")
+    p.add_argument("-d", "--dir", help="compress every text file under this folder instead")
+    p.add_argument("-s", "--suffix", default=".az", help="output suffix in --dir mode")
+    p.add_argument("--no-recursive", action="store_true", help="--dir: top level only")
+    p.add_argument("--include-hidden", action="store_true", help="--dir: include dotfiles too")
+    p.add_argument("-m", "--mode", default="auto", choices=REVERSIBLE + ONE_WAY,
+                   help="compression mode (default: auto = smallest reversible result)")
+    p.add_argument("--allow-lossy", action="store_true",
+                   help="permit a one-way mode, whose output this tool's decoder cannot restore")
+    p.add_argument("--force", action="store_true", help="overwrite an existing output file")
+    p.add_argument("-q", "--quiet", action="store_true", help="no summary line")
+    p.add_argument("--list", action="store_true", help="list modes and exit")
+    a = p.parse_args(argv)
+
+    if a.list:
+        print("reversible (restorable with decoder.py):")
+        for m in REVERSIBLE:
+            print(f"  {m}")
+        print("one-way (decoder.py CANNOT restore these):")
+        for m in ONE_WAY:
+            print(f"  {m}")
+        return 0
+
+    if a.mode in ONE_WAY and not a.allow_lossy:
+        print(f"error: {a.mode!r} is one-way — decoder.py cannot restore it.\n"
+              f"       pass --allow-lossy if that is what you want, or use a reversible mode:\n"
+              f"       {', '.join(REVERSIBLE)}", file=sys.stderr)
+        return 1
+
+    if a.dir:
+        return _folder(a)
+    return _one_file(a)
 
 
 if __name__ == "__main__":

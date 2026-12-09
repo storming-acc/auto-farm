@@ -163,32 +163,95 @@ def detect_mode(blob):
             return mode
     return None
 
+# ====================================================================== folder mode
+SKIP_EXT = {
+    ".az", ".tpz", ".gz", ".xz", ".bz2", ".zip", ".7z", ".rar", ".tar", ".sha256",
+    ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico", ".pdf", ".exe", ".dll",
+    ".mp3", ".mp4", ".m4a", ".wav", ".flac", ".mov", ".avi", ".mkv", ".woff", ".woff2",
+    ".eot", ".ttf", ".otf", ".so", ".dylib", ".pyc", ".class", ".jar", ".db", ".sqlite",
+}
 
-def main(argv=None):
-    p = argparse.ArgumentParser(
-        prog="decoder.py",
-        description="TextPress standalone decoder. Restores text; never encodes. "
-                    "No verification: it does not have the original to compare against.",
-        epilog="Exit codes: 0 written, 1 error, 2 usage.",
-    )
-    p.add_argument("-i", "--input", default="-", help="compressed file (default: stdin)")
-    p.add_argument("-o", "--output", default="-", help="output file (default: stdout)")
-    p.add_argument("-m", "--mode", choices=["auto", "xz", "gzip", "dedupe", "lz77",
-                                            "huffman", "lzw", "rle", "dictionary"],
-                   help="mode (default: read from the container header)")
-    p.add_argument("--force", action="store_true", help="overwrite an existing output file")
-    p.add_argument("-q", "--quiet", action="store_true", help="no summary line")
-    a = p.parse_args(argv)
 
+def _human(n):
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return f"{n:,.0f} {unit}" if unit == "B" else f"{n:,.1f} {unit}"
+        n /= 1024.0
+
+
+def _walk(root, recursive=True, include_hidden=False):
+    """Every file under root worth looking at; dotfolders, links and node_modules skipped."""
+    out = []
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        if not include_hidden:
+            dirnames[:] = [d for d in dirnames
+                           if not d.startswith(".") and d != "node_modules"
+                           and not os.path.islink(os.path.join(dirpath, d))]
+        if not recursive:
+            dirnames[:] = []
+        for name in filenames:
+            if name.startswith(".tptmp-"):
+                continue
+            if not include_hidden and name.startswith("."):
+                continue
+            full = os.path.join(dirpath, name)
+            if os.path.isfile(full):
+                out.append(full)
+    out.sort()
+    return out
+
+
+def _write(path, data, mode=None):
+    import tempfile
+    d = os.path.dirname(os.path.abspath(path)) or "."
+    if mode is None:
+        umask = os.umask(0)
+        os.umask(umask)
+        mode = 0o666 & ~umask
+    fd, tmp = tempfile.mkstemp(dir=d, prefix=".tptmp-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp, mode)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def _mode_of(path):
+    try:
+        return os.stat(path).st_mode & 0o777
+    except OSError:
+        return None
+
+
+def _sidecar(out_path, original, packed, mode):
+    import hashlib
+    import json as _json
+    p = out_path + ".sha256"
+    meta = {"codec": "textpress/1", "mode": mode, "steps": [mode],
+            "original_bytes": len(original),
+            "original_sha256": hashlib.sha256(original).hexdigest(),
+            "packed_bytes": len(packed),
+            "packed_sha256": hashlib.sha256(packed).hexdigest()}
+    _write(p, (_json.dumps(meta, indent=2) + "\n").encode())
+
+
+def _one_file(a):
     if a.output != "-" and os.path.exists(a.output) and not a.force:
         print(f"error: {a.output} exists — pass --force to overwrite", file=sys.stderr)
         return 1
-
     try:
         blob = sys.stdin.buffer.read() if a.input == "-" else open(a.input, "rb").read()
         container = blob.decode("utf-8")
     except UnicodeDecodeError:
-        print(f"error: {a.input} is not a TextPress text container (not UTF-8)", file=sys.stderr)
+        print("error: input is not a TextPress text container (not UTF-8)", file=sys.stderr)
         return 1
     except OSError as e:
         print(f"error: {e}", file=sys.stderr)
@@ -214,25 +277,110 @@ def main(argv=None):
         sys.stdout.buffer.write(restored)
         sys.stdout.flush()
     else:
-        import tempfile
-        d = os.path.dirname(os.path.abspath(a.output)) or "."
-        fd, tmp = tempfile.mkstemp(dir=d, prefix=".decoder-", suffix=".tmp")
-        try:
-            with os.fdopen(fd, "wb") as f:
-                f.write(restored)
-                f.flush()
-                os.fsync(f.fileno())
-            os.replace(tmp, a.output)
-        except BaseException:
-            try:
-                os.unlink(tmp)
-            except OSError:
-                pass
-            raise
+        _write(a.output, restored, _mode_of(a.input) if a.input != "-" else None)
 
     if not a.quiet:
-        print(f"{len(blob):,} -> {len(restored):,} bytes  mode={mode}  {ms/1000:.2f}s", file=sys.stderr)
+        print(f"{len(blob):,} -> {len(restored):,} bytes  mode={mode}  {ms/1000:.2f}s",
+              file=sys.stderr)
     return 0
+
+
+def _folder(a):
+    """Restore every container in a folder. This is the only verification this pair has:
+    the .sha256 sidecar the encoder wrote is compared before the file is written."""
+    import hashlib
+    import json as _json
+    if not os.path.isdir(a.dir):
+        print(f"error: {a.dir} is not a folder", file=sys.stderr)
+        return 2
+    files = [p for p in _walk(a.dir, recursive=not a.no_recursive,
+                              include_hidden=a.include_hidden) if p.endswith(a.suffix)]
+    if not files:
+        print(f"error: no *{a.suffix} files under {a.dir}", file=sys.stderr)
+        return 1
+
+    import time as _time
+    t_start = _time.time()
+    done = skipped = failed = blocked = unverified = 0
+    total = 0
+    width = len(str(len(files)))
+    for i, path in enumerate(files, 1):
+        tag = f"[{i:>{width}}/{len(files)}]"
+        dst = path[:-len(a.suffix)] if a.suffix else path + ".out"
+        try:
+            container = open(path, "rb").read().decode("utf-8")
+        except (OSError, UnicodeDecodeError) as e:
+            failed += 1
+            print(f"{tag} FAIL  {path}: {e}", file=sys.stderr)
+            continue
+        mode = detect_mode(container)
+        if mode is None:
+            failed += 1
+            print(f"{tag} FAIL  {path}: not a TextPress container", file=sys.stderr)
+            continue
+        if os.path.exists(dst) and not a.force:
+            skipped += 1
+            if not a.quiet:
+                print(f"{tag} skip  {path}: {os.path.basename(dst)} exists (--force)",
+                      file=sys.stderr)
+            continue
+        try:
+            text = MODES[mode][3](container)
+        except Exception as e:                                 # noqa: BLE001
+            failed += 1
+            print(f"{tag} FAIL  {path}: {e}", file=sys.stderr)
+            continue
+        restored = text.encode()
+        want = None
+        try:
+            meta = _json.loads(open(path + ".sha256", encoding="utf-8").read())
+            want = meta.get("original_sha256")
+        except (OSError, ValueError):
+            want = None
+        if want:
+            if hashlib.sha256(restored).hexdigest() != want:
+                blocked += 1
+                print(f"{tag} BLOCK {path}: sha256 mismatch, nothing written", file=sys.stderr)
+                continue
+        else:
+            unverified += 1
+            print(f"{tag} WARN  {path}: no .sha256 sidecar — restored without verification",
+                  file=sys.stderr)
+        _write(dst, restored, _mode_of(path))
+        done += 1
+        total += len(restored)
+        if not a.quiet:
+            print(f"{tag} restored {_human(len(restored)):>9}  {path} -> {dst}", file=sys.stderr)
+
+    if not a.quiet:
+        print(f"# decoded {done} files, {skipped} skipped, {failed} failed, {blocked} blocked"
+              + (f", {unverified} unverified" if unverified else "")
+              + f"  ({_human(total)} restored, {_time.time() - t_start:.1f}s)", file=sys.stderr)
+    return 3 if blocked else (0 if failed == 0 else 1)
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(
+        prog="decoder.py",
+        description="TextPress standalone decoder. Restores text; never encodes. "
+                    "It cannot verify on its own: it has no original to compare against. "
+                    "In --dir mode it does compare against the .sha256 sidecars.",
+        epilog="Exit codes: 0 written, 1 error, 2 usage, 3 sidecar mismatch.",
+    )
+    p.add_argument("-i", "--input", default="-", help="compressed file (default: stdin)")
+    p.add_argument("-o", "--output", default="-", help="output file (default: stdout)")
+    p.add_argument("-d", "--dir", help="restore every container under this folder instead")
+    p.add_argument("-s", "--suffix", default=".az", help="suffix to look for in --dir mode")
+    p.add_argument("--no-recursive", action="store_true", help="--dir: top level only")
+    p.add_argument("--include-hidden", action="store_true", help="--dir: include dotfiles too")
+    p.add_argument("-m", "--mode", choices=[m for _, m in TAGS],
+                   help="mode (default: read from the container header)")
+    p.add_argument("--force", action="store_true", help="overwrite an existing output file")
+    p.add_argument("-q", "--quiet", action="store_true", help="no summary line")
+    a = p.parse_args(argv)
+    if a.dir:
+        return _folder(a)
+    return _one_file(a)
 
 
 if __name__ == "__main__":

@@ -19,6 +19,10 @@ python3 encoder.py -i big.txt -o big.az            # auto: smallest reversible r
 python3 encoder.py -i big.txt -o big.az -m xz
 cat big.txt | python3 encoder.py -m gzip > big.az
 python3 encoder.py --list                          # all modes
+
+# a whole folder: compress everything, then restore it all
+python3 encoder.py -d ~/notes                      # writes ~/notes/x.txt.az for each file
+python3 decoder.py -d ~/notes                      # puts them back
 ```
 
 Modes it may write:
@@ -76,6 +80,9 @@ $ grep -cE "def .*_compress"   decoder.py     -> 0
 Effect in practice:
 
 - `encoder.py` cannot decode — there is no decode function to call.
+- `decoder.py -d` (folder mode) is the one place it does check: it compares each restored
+  file against the `.sha256` sidecar `encoder.py -d` wrote, and refuses to write a mismatch.
+  With no sidecar it restores the file and prints `WARN ... restored without verification`.
 - `decoder.py` cannot encode, and `decoder.py -m smart-clean` fails at argparse, because
   one-way modes are not in its table at all.
 
@@ -96,8 +103,8 @@ Effect in practice:
 
 ```bash
 cd standalone_version && python3 build_standalone.py
-wrote .../encoder.py (393 lines)
-wrote .../decoder.py (228 lines)
+wrote .../encoder.py (538 lines)
+wrote .../decoder.py (389 lines)
 ```
 
 It copies the engine functions straight out of `../text_compressor.py`, so after editing the

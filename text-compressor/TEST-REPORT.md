@@ -7,14 +7,14 @@ Date: 2026-12-01 · Environment: Python 3.11.2, Node v22.22.3, jsdom 25.0.1
 | Suite | Cases | Passed | Failed |
 |---|---|---|---|
 | Reversible round-trip (9 modes × 8 inputs, incl. NUL/backslash) | 72 | 72 | 0 |
-| `textpress.py selftest` (9 reversible modes × 7 inputs) | 63 | 63 | 0 |
+| `textpress.py selftest` (9 modes × 7 inputs + folder round-trip) | 68 | 68 | 0 |
 | Python ⇄ JS cross-compatibility (6 portable modes × 3 samples) | 36 | 36 | 0 |
 | Worker suite (`worker/test-worker.mjs`, 8 modes × 8 samples + gates) | 99 | 99 | 0 |
 | CLI behaviours (file, stdin, compare, decompress, errors) | 7 | 7 | 0 |
 | Web UI interaction (jsdom, real index.html + app.js) | 9 | 9 | 0 |
 | Lossless/lossy mode correctness | 8 | 8 | 0 |
 
-**Result: all 294 checks pass, 0 runtime errors in the browser app.**
+**Result: all 299 checks pass, 0 runtime errors in the browser app.**
 
 Counts are the current ones, re-run after the fixes in §16–§18. The earlier 90-check figure
 was the six-mode version of the tool; superseded.
@@ -687,3 +687,114 @@ python3 standalone_version/decoder.py -i /tmp/x.az -o /tmp/x.back
 cmp examples/session-log-full.txt /tmp/x.back
 cd worker && node test-worker.mjs    # 99/99
 ```
+
+## 19. Folder mode: `pack` / `unpack`
+
+`textpress.py pack <folder>` compresses every text file under a folder; `unpack` puts them
+back. Originals are never deleted and every output gets a `.sha256` sidecar.
+
+### What a run looks like
+
+```
+$ python3 textpress.py pack project
+[1/6]   33.2 KB ->    6.6 KB   80.1% saved     40 ms  project/docs/log.txt
+[2/6]      22 B ->      38 B  -72.7% saved     10 ms  project/docs/simple.txt
+[3/6]    4.0 KB ->    2.2 KB   45.2% saved      6 ms  project/readme-notes.txt
+[4/6]      22 B ->      40 B  -81.8% saved      2 ms  project/src/code.py
+[5/6] skip  project/src/empty.txt: empty file
+[6/6]  329.1 KB ->    6.5 KB   98.0% saved     44 ms  project/src/users.txt
+
+# pack auto: 5 files written, 1 skipped, 0 failed, 0 blocked
+# 366.3 KB -> 15.3 KB, saved 95.8%, 0.1s
+```
+
+### What it deliberately does not touch
+
+The test folder contained all of these; each was handled correctly:
+
+| file | why | result |
+|---|---|---|
+| `assets/pic.png` | binary by extension | never opened |
+| `.git/objects/junk.txt`, `node_modules/junk/index.js` | not your data | folder not even entered |
+| `.hidden.txt` | dotfile | skipped unless `--include-hidden` |
+| `docs/already.az` | already TextPress output, detected by **content** | skipped |
+| `docs/simple.txt.az` | output another run left behind | skipped (name matched suffix) |
+| `src/empty.txt` | 0 bytes | skipped, still counts as skipped |
+| `bin/data.bin`, `latin.txt` | not valid UTF-8 | skipped, byte offset reported |
+
+A suffix that is not in the skip list is still caught, because containers are recognised by
+their header rather than their name:
+
+```
+[2/2] skip  c1/f.txt.custom: already a TextPress container
+```
+
+### Safety re-verified end to end
+
+- Removing every original and running `unpack` restored the tree, and `diff -r` reported the
+  two trees **identical**.
+- Re-running `pack` over existing outputs: `0 files written, 6 skipped` — nothing overwritten.
+- Re-running `unpack` over existing originals: `5 skipped` — same.
+- Corrupted container **with** a sidecar: `BLOCK ... sha256 mismatch, nothing written`, exit 3.
+- Corrupted container **without** a sidecar: `WARN ... restored without verification`, counted
+  in the summary as `1 unverified`. This is a real hole in the format, not in the tool: `dedupe`
+  has no internal checksum, so a flipped byte in the id list still decodes — to the wrong text.
+  That is why `pack` always writes the sidecar. Measured directly:
+
+```
+dedupe container for 300 lines, one id byte changed 0 -> 1
+  decodes without raising: True, output differs from the original: True
+```
+
+- Exit codes verified without a pipe: blocked file -> `3`, missing folder -> `2`, bad mode -> `2`,
+  one-way mode -> `2` (`folder mode only writes output that can be restored`).
+
+### Scale
+
+| case | files | size | time |
+|---|---|---|---|
+| folder of notes | 302 | 7.1 MB | 1.9 s pack, 0.34 s unpack |
+| one big log | 1 | 16.6 MB | 1.0 s pack, 0.23 s unpack |
+| `diff -r` after full round-trip | 302 | 7.1 MB | identical |
+
+### Also fixed here: restored files were 0600
+
+`_write_atomic` used `tempfile.mkstemp`, which creates owner-only files, so every restored file
+lost its original permissions (`644` came back as `600`). `_write_atomic` now takes the mode
+from the file it is copying and falls back to the umask for one-off `encode`/`decode`:
+
+```
+before:  644 a.txt -> 600 a.txt     after:  644 a.txt -> 644 a.txt
+```
+
+### Covered by the built-in selftest
+
+`textpress.py selftest` now packs a throwaway tree, deletes the originals, unpacks and compares,
+so folder mode cannot silently break:
+
+```
+selftest: 68/68 round-trips passed      # was 63/63 before folder mode
+```
+
+### 19a. The same thing on the standalone pair
+
+`standalone_version/encoder.py -d <folder>` and `decoder.py -d <folder>` do the same walk.
+Because the decoder there has no original to compare against, folder mode writes a sidecar per
+file and the decoder checks it — that is the only verification the pair has, and it is the
+reason `-d` exists at all.
+
+```
+encoder.py -d sa     3 files, 362.4 KB -> 13.1 KB, saved 96.4%
+decoder.py -d sa     3 files restored, 0 failed, 0 blocked
+diff -r               identical
+```
+
+Cross-checked against the single-file tool in both directions:
+
+```
+textpress.py pack  -> standalone decoder.py -d   identical
+standalone encoder.py -d -> textpress.py unpack  identical
+```
+
+Every mode exercised through the pair, both halves separate files: **36/36 round-trips**
+(9 modes x 4 samples including NUL and unicode).

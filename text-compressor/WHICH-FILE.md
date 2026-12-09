@@ -86,14 +86,59 @@ own guarantee.
 | 5,000 × `a` | `rle` | 99.6% |
 | short prose / code | `lz77` or `gzip` | 50–90% |
 
+## Point it at a folder
+
+```bash
+python3 textpress.py pack   ~/notes      # compress every text file under it
+python3 textpress.py unpack ~/notes      # put them all back
+```
+
+That is the whole thing. Details worth knowing:
+
+| | what it does |
+|---|---|
+| scope | walks subfolders too (`--no-recursive` to stop at the top level) |
+| skips | `.git`, `.venv`, `node_modules`, dotfiles, symlinks, and by extension anything already compressed or binary (`.png`, `.zip`, `.pdf`, …) |
+| also skips | files that are already TextPress output (checked by content, not just name), empty files, and anything that is not valid UTF-8 |
+| originals | **never deleted**. You get `notes/a.txt` *and* `notes/a.txt.az` |
+| each output | `notes/a.txt.az` plus `notes/a.txt.az.sha256` (the reference `unpack` checks against) |
+| existing outputs | left alone unless you pass `--force` |
+| safety | each file is decoded and compared before its output is written; a failure is reported as `BLOCK` and nothing is written |
+
+```bash
+python3 textpress.py pack ~/notes -n              # dry run: shows real sizes, writes nothing
+python3 textpress.py pack ~/notes -m dedupe       # force one mode
+python3 textpress.py pack ~/notes -s .tpz         # different suffix
+python3 textpress.py pack ~/notes --include-hidden # include dotfiles too
+python3 textpress.py pack ~/notes -q --json       # quiet, machine-readable summary
+```
+
+Exit codes: `0` all good · `1` some files failed (the rest still went through) · `3` at least one
+file was blocked by verification. A failed or blocked file never stops the run — you get a
+summary at the end either way.
+
+`unpack` is the reverse, and it checks before writing:
+
+```
+[1/3] restored   33.2 KB  notes/log.txt.az -> notes/log.txt
+[2/3] WARN  notes/plain.txt.az: no .sha256 sidecar — restored without verification
+[3/3] BLOCK notes/bad.txt.az: sha256 mismatch, nothing written
+# unpack: 2 files restored, 0 skipped, 0 failed, 1 blocked, 1 unverified
+```
+
+A `WARN` means that container had no sidecar, so there was nothing to compare against — the
+file is still restored (it is your data), but a corrupted container in a mode without an
+internal checksum could decode to wrong text without any way to notice.
+
 ## Everyday commands
 
 ```bash
-# compress everything in a folder (verified, originals kept)
-for f in *.txt; do python3 textpress.py encode -i "$f" -o "$f.az"; done
+# one file at a time
+python3 textpress.py encode -i big.txt -o big.az
+python3 textpress.py decode -i big.az -o back.txt
 
-# restore
-for f in *.az; do python3 textpress.py decode -i "$f" -o "${f%.az}"; done
+# a whole folder (see above)
+python3 textpress.py pack ~/notes
 
 # "did the output match the input?" without restoring anything
 python3 textpress.py check -i big.az --against big.txt      # prints MATCH / MISMATCH
