@@ -21,14 +21,22 @@ Tested by copying it alone to `/tmp` and running it against 8 MB files — works
 | `codec.py` | optional | Split halves *plus* `batch` (whole folder) — also needs `text_compressor.py`. |
 | `text_compressor.py` | needed by the three above | The engine. Each of them does `from text_compressor import MODES`. |
 | `index.html` + `app.js` + `style.css` | for the web page | Drag-and-drop UI. Needs all three together in one folder. |
+| `standalone_version/encoder.py` | only if you want one-way files | Compress-only copy. No decoder in it at all. |
+| `standalone_version/decoder.py` | pair it with the encoder | Restore-only copy. Cannot compress, and does not verify. |
+| `worker/textpress-worker.js` | for Cloudflare | The same tool as a Worker, one file. `worker/README.md` has the deploy steps. |
+| `HOW-DEDUPE-WORKS.md` | no | How the duplicate-reference format works, with a traced example. |
 | `TEST-REPORT.md` | no | Test results. |
 | `build_single.py` | no | Regenerates `textpress.py` after editing `text_compressor.py`. |
 
-So there are two supported copies:
+So there are three supported copies:
 
 1. **`textpress.py` alone** — recommended.
 2. **`encode.py` + `decode.py` + `text_compressor.py`** — if you want the two tasks kept in
    physically separate files (e.g. different people run each step).
+3. **`standalone_version/encoder.py` + `decoder.py`** — same split, but each file physically
+   contains only its own half. Two files total, neither needs `text_compressor.py`.
+
+For Cloudflare, copy the whole `worker/` folder (it is three small files).
 
 ## How AUTO works
 

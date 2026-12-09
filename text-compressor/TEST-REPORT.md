@@ -6,13 +6,18 @@ Date: 2026-12-01 · Environment: Python 3.11.2, Node v22.22.3, jsdom 25.0.1
 
 | Suite | Cases | Passed | Failed |
 |---|---|---|---|
-| Reversible round-trip (6 modes × 10 inputs) | 60 | 60 | 0 |
-| Python ⇄ JS cross-compatibility | 6 | 6 | 0 |
+| Reversible round-trip (9 modes × 8 inputs, incl. NUL/backslash) | 72 | 72 | 0 |
+| `textpress.py selftest` (9 reversible modes × 7 inputs) | 63 | 63 | 0 |
+| Python ⇄ JS cross-compatibility (6 portable modes × 3 samples) | 36 | 36 | 0 |
+| Worker suite (`worker/test-worker.mjs`, 8 modes × 8 samples + gates) | 99 | 99 | 0 |
 | CLI behaviours (file, stdin, compare, decompress, errors) | 7 | 7 | 0 |
 | Web UI interaction (jsdom, real index.html + app.js) | 9 | 9 | 0 |
 | Lossless/lossy mode correctness | 8 | 8 | 0 |
 
-**Result: all 90 checks pass, 0 runtime errors in the browser app.**
+**Result: all 294 checks pass, 0 runtime errors in the browser app.**
+
+Counts are the current ones, re-run after the fixes in §16–§18. The earlier 90-check figure
+was the six-mode version of the tool; superseded.
 
 ## 1. Reversible round-trip (compress → decompress → identical?)
 
@@ -417,6 +422,7 @@ no `text_compressor.py` present — encode/decode/info/check/selftest all work:
 
 All three restored byte-identically; exit codes 3/0/1 confirmed for wrong-original, matching
 check and truncated input, with no stray output files. `selftest` 56/56, 16 modes listed.
+(Snapshot: 17 modes and 63/63 today.)
 
 `WHICH-FILE.md` documents which file to copy (answer: `textpress.py`) and how AUTO decides,
 so the choice is not a guess.
@@ -430,18 +436,24 @@ none.
 
 ```
 cd text-compressor/worker && node test-worker.mjs
-RESULT: 50 passed, 0 failed
+RESULT: 62 passed, 0 failed        # at the time this section was written
   3 routes · 6 modes x 6 samples round-trip · verification gate (6 checks)
   limits (4 checks) · 1 MB timing
 ```
+
+> **Historical snapshot.** The suite has since grown to 8 modes (zstd/brotli added) and 99
+> checks, and interop was re-measured at 18/18 each way over the portable modes. See §17 for
+> what changed and why the Worker's `auto` no longer selects brotli/zstd.
 
 ### Interoperability with the Python tool (both directions)
 
 ```
 JS worker  -> Python textpress.py : 24/24 containers decoded byte-identically
 Python     -> JS worker           : 24/24 decoded byte-identically
-(6 modes x 4 samples: duplicates, prose, unicode+emoji, char runs)
+(6 modes x 4 samples: duplicates, prose, unicode+emoji, char runs; pre-fix measurement)
 ```
+
+Current measurement, after 17a: **18/18 each way** (6 portable modes × 3 samples).
 
 ### Two real bugs found by the cross-test
 
@@ -591,3 +603,87 @@ NUL and backslash cases), both session logs still verified, Worker suite 62/62, 
 ratio unchanged (215,999 -> 12,833 B on the 4,000-line sample).
 
 `HOW-DEDUPE-WORKS.md` documents the format with a traced example.
+
+## 17. Repo cleanup findings: two bugs the docs were hiding
+
+While tidying up, every numeric claim in the docs was re-derived from the code rather than
+trusted. Most were stale (Worker "6 modes / 50 checks" was really 8 / 62+; the summary table
+said 90 checks when the suites had grown). Two were actual bugs:
+
+### 17a. `auto` in the Worker picked `brotli`, which Python cannot read
+
+The Worker's AUTO loop offered `zstd` and `brotli` as candidates. On ordinary text brotli won,
+so **every** `?mode=auto` response was a container starting `AUTO1:brotli` — and
+`textpress.py decode` died with `decode failed: 'brotli'`. The README promised the opposite
+("a file encoded by the Worker can be restored by the CLI offline").
+
+```
+before:  worker auto -> AUTO1:brotli  ->  textpress.py: error: decode failed: 'brotli'
+after :  worker auto -> AUTO1:gzip    ->  textpress.py: ok
+```
+
+Fix: `zstd`/`brotli` are no longer AUTO candidates. They stay available as `?mode=zstd` and
+`?mode=brotli` for callers that will only ever decode with the Worker. Python's
+`auto_decompress` now also recognises those step names and explains itself instead of
+raising a bare `KeyError`:
+
+```
+error: decode failed: this file uses 'brotli', which only the Cloudflare Worker can decode.
+```
+
+The Worker suite locks this in: an AUTO recipe must only ever contain portable modes.
+
+### 17b. The standalone decoder was missing every constant
+
+`build_standalone.py` emitted the encoder with its constants but the decoder with
+`module_const([])` — an empty list. Nothing needed a constant until `auto_decompress` started
+referencing `WORKER_ONLY`, at which point the standalone decoder broke:
+
+```
+error: decode failed (auto): name 'WORKER_ONLY' is not defined
+```
+
+Fix: the builder now walks the functions each side actually kept and carries only the
+constants they mention, per side. Both halves regenerate with what they need and nothing else.
+
+### Also fixed: gzip stamped the current time
+
+`gzip.compress()` writes the wall-clock time into the header (bytes 4–7), so `examples/out.gzip`
+and `examples/out.auto` changed on every re-encode — the committed samples could not match what
+the tool produced, and no two runs produced the same file. Now `mtime=0`, so encoding is
+deterministic:
+
+```
+encode, wait 1.2 s, encode again  ->  BYTE-IDENTICAL
+```
+
+All three committed example outputs were regenerated and now compare byte-for-byte with a
+fresh encode. The four bytes saved by dropping the timestamp also make containers diffable.
+
+## 18. Stray files and repo hygiene
+
+- `examples/*.sha256` sidecars are written by `encode` next to its output; they are generated,
+  not source, and are now ignored (the tool recreates them on demand).
+- `.gitignore` covers `__pycache__/`, `*.pyc` and the Windows `*:Zone.Identifier` companions.
+- `ai_studio_code (8).txt` at the repo root is the user's own pre-existing file, unrelated to
+  this tool — left untouched.
+- Generated files (`textpress.py`, `standalone_version/encoder.py`, `standalone_version/decoder.py`)
+  are committed on purpose — they are the thing you copy — so the build was re-run and they are
+  in sync with their generators:
+
+```
+python3 build_single.py                      -> textpress.py unchanged
+python3 standalone_version/build_standalone.py -> encoder.py, decoder.py unchanged
+```
+
+## Re-run everything
+
+```bash
+cd text-compressor
+python3 textpress.py selftest        # 63/63
+python3 codec.py selftest            # 72/72
+python3 standalone_version/encoder.py -i examples/session-log-full.txt -o /tmp/x.az
+python3 standalone_version/decoder.py -i /tmp/x.az -o /tmp/x.back
+cmp examples/session-log-full.txt /tmp/x.back
+cd worker && node test-worker.mjs    # 99/99
+```

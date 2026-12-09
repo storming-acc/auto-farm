@@ -39,6 +39,12 @@ curl -X POST --data-binary @big.az \
 | `POST /decode?mode=?sha256=` | container | restored text |
 | `POST /check?sha256=` | container | `{ match: true/false }` |
 
+Modes: `auto`, `gzip`, `dedupe`, `rle`, `lz77`, `dictionary` are **portable** — `textpress.py`
+can decode anything the Worker produces with these. `zstd` and `brotli` are **Worker-only**
+(`node:zlib` has no xz and Python has no decoder for these), so they must be asked for by
+name. `auto` deliberately does **not** consider them: an AUTO container is guaranteed to be
+readable by `textpress.py`.
+
 The response headers carry the numbers so you do not need a second call:
 
 ```
@@ -68,11 +74,14 @@ x-textpress-verified: 1
 The containers are byte-compatible with `textpress.py`:
 
 ```
-JS worker -> Python textpress.py : 24/24 containers decoded identically (6 modes x 4 samples)
-Python textpress.py -> JS worker : 24/24 decoded identically
+JS worker -> Python textpress.py : 18/18 decoded byte-identically (6 portable modes x 3 samples)
+Python textpress.py -> JS worker : 18/18 decoded byte-identically
 ```
 
-So a file encoded by the Worker can be restored by the CLI offline, and vice versa.
+So a file encoded by the Worker can be restored by the CLI offline, and vice versa — as long
+as the mode is one of the six portable ones. Empty input is the one deliberate difference:
+`POST /encode` answers **400** for an empty body (there is nothing to store), while
+`textpress.py encode` writes a header-only container.
 
 ## Measured inside the Workers runtime API surface
 
@@ -106,7 +115,7 @@ service, a browser app — needs to compress without shipping Python.
 
 | | `textpress.py` | Worker |
 |---|---|---|
-| modes | 16 (incl. clean/minify/lossy) | 6 reversible: auto, gzip, dedupe, rle, lz77, dictionary |
+| modes | 17 (9 reversible + 8 one-way) | 7: auto, gzip, dedupe, rle, lz77, dictionary, + zstd/brotli (Worker-only) |
 | verification | SHA-256 sidecar file | SHA-256 in headers / `?sha256=` |
 | batch / folders | yes | no (no filesystem) |
 | size ceiling | RAM only | 25 MB (enforced) |
@@ -114,12 +123,13 @@ service, a browser app — needs to compress without shipping Python.
 
 `huffman`, `lzw` and the lossy modes were left out of the Worker on purpose: `huffman`/`lzw`
 never beat gzip on text, and lossy modes would break the "restore exactly" guarantee.
+`xz` is absent too — `node:zlib` does not implement it; `zstd`/`brotli` cover that ground.
 
 ## Local testing without deploying
 
 ```bash
 cd text-compressor/worker
-node test-worker.mjs        # 50 checks: routes, all modes, gate, limits, 1 MB timing
+node test-worker.mjs        # 99 checks: routes, all modes, NUL/backslash fixtures, gate, limits, portability, 1 MB timing
 ```
 
 It imports the Worker and calls `fetch()` directly — no account, no wrangler, no network.

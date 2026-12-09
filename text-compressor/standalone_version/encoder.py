@@ -38,13 +38,8 @@ FILLER = ["very","really","just","actually","basically","literally","quite","rat
 
 STOP = {"very","really","just","actually","basically","literally","quite","rather","somewhat","honestly","seriously","totally","completely","absolutely","definitely","certainly","obviously","clearly","simply","merely","the","a","an","and","or","but","of","to","in","on","for","with","at","by","is","are","was","were","be","been","it","this","that","these","those","i","you","he","she","we","they"}
 
-# ---------- auto (try the useful pipelines, keep the smallest) ----------
+# ---------- auto (candidates are scored in auto_compress, smallest wins) ----------
 # only byte-exact reversible modes may appear here (clean/minify are lossless but not restorable)
-AUTO_CHAINS = [["gzip"], ["dedupe"], ["dedupe", "gzip"], ["dedupe", "rle"], ["rle"],
-               ["dictionary"], ["gzip", "dedupe"]]
-
-AUTO_SLOW_CHAINS = [["lz77"]]          # O(n*window): only worth it, and only fast, on small text
-
 AUTO_SLOW_LIMIT = 2048                 # chars — lz77 wins on tiny repetitive text, loses and costs 300ms at 4KB
 
 # AUTO picks the gzip level by how much data has to go through zlib: level 9 costs ~2.5x
@@ -54,8 +49,6 @@ AUTO_GZIP_LEVEL = 6
 AUTO_GZIP_LEVEL_SMALL = 9
 
 AUTO_SMALL_SOURCE = 2 * 1024 * 1024     # bytes
-
-_GZIP_LEN = {}
 
 # ---------- clean (lossless) ----------
 def smart_clean(t: str) -> str:
@@ -167,7 +160,7 @@ def rle_compress(t: str) -> str:
     return "".join(parts)
 
 def gzip_compress(t: str) -> str:
-    return "GZIP:" + base64.b64encode(gzip.compress(t.encode())).decode()
+    return "GZIP:" + base64.b64encode(gzip.compress(t.encode(), mtime=0)).decode()
 
 def dictionary_compress(t: str) -> str:
     freq = Counter(re.findall(r"[A-Za-z]{3,}", t))
@@ -227,7 +220,8 @@ def _b36(n: int) -> str:
         if n == 0: return s
 
 def _gzip_at(chunk: str, level: int) -> str:
-    return "GZIP:" + base64.b64encode(gzip.compress(chunk.encode(), compresslevel=level)).decode()
+    return "GZIP:" + base64.b64encode(
+        gzip.compress(chunk.encode(), compresslevel=level, mtime=0)).decode()
 
 def _best_level(chunk: str) -> int:
     """Level 9 when the buffer is small enough that the extra time is negligible."""

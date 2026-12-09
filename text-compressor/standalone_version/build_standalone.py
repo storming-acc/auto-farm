@@ -28,8 +28,8 @@ DECODE_FUNCS = [
 # constants referenced by the kept functions (MODES is rebuilt per side below)
 CONSTS = [
     "_RUNS", "XZ_PRESET_SMALL", "XZ_PRESET_BIG", "XZ_SMALL_LIMIT", "ABBR", "FILLER", "STOP",
-    "AUTO_CHAINS", "AUTO_SLOW_CHAINS", "AUTO_SLOW_LIMIT", "AUTO_GZIP_LEVEL",
-    "AUTO_GZIP_LEVEL_SMALL", "AUTO_SMALL_SOURCE", "_GZIP_LEN",
+    "AUTO_SLOW_LIMIT", "AUTO_GZIP_LEVEL", "AUTO_GZIP_LEVEL_SMALL", "AUTO_SMALL_SOURCE",
+    "WORKER_ONLY",
 ]
 
 ENCODE_HEADER = '''#!/usr/bin/env python3
@@ -327,9 +327,15 @@ def main():
     consts = {t.id: chunk(n) for n in tree.body if isinstance(n, ast.Assign)
               for t in n.targets if isinstance(t, ast.Name)}
 
-    const_chunks = [(c, consts[c]) for c in CONSTS if c in consts]
-    enc = module_const(const_chunks, ENCODE_FUNCS, ENCODE_HEADER, ENCODE_CLI, build_modes("encode"))
-    dec = module_const([], DECODE_FUNCS, DECODE_HEADER, DECODE_CLI, build_modes("decode"))
+    # only carry constants the kept functions actually mention, per side
+    def used_consts(funcs):
+        body = "\n".join(BY_NAME[f] for f in funcs if f in BY_NAME)
+        return [(c, consts[c]) for c in CONSTS if c in consts and c in body]
+
+    enc = module_const(used_consts(ENCODE_FUNCS), ENCODE_FUNCS, ENCODE_HEADER, ENCODE_CLI,
+                       build_modes("encode"))
+    dec = module_const(used_consts(DECODE_FUNCS), DECODE_FUNCS, DECODE_HEADER, DECODE_CLI,
+                       build_modes("decode"))
 
     for name, text in (("encoder.py", enc), ("decoder.py", dec)):
         path = os.path.join(HERE, name)

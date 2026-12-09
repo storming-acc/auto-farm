@@ -17,6 +17,10 @@ from __future__ import annotations
 import argparse, base64, gzip, heapq, io, json, lzma, os, re, sys, zlib
 from collections import Counter
 
+# Modes the Worker can produce but this tool cannot read back. A Worker AUTO container
+# naming one of these means the file was compressed with something we have no decoder for.
+WORKER_ONLY = {"zstd", "brotli"}
+
 def lz77_decompress(s: str) -> str:
     if s == "": return ""
     if not s.startswith("LZ77:"): raise ValueError("Not LZ77 data")
@@ -120,6 +124,12 @@ def auto_decompress(s: str) -> str:
     if s == "": return ""
     if not s.startswith("AUTO1:"): raise ValueError("Not auto-compressed data")
     nl = s.index("\n"); steps = s[6:nl].split(",")[::-1]; cur = s[nl + 1:]
+    for st in steps:
+        if st in WORKER_ONLY:
+            raise ValueError(
+                f"this file uses {st!r}, which only the Cloudflare Worker can decode. "
+                f"Re-encode it with ?mode=auto on a Worker built after the portability fix, "
+                f"or ask for ?mode=gzip/dedupe, which work everywhere.")
     for st in steps:
         dec = MODES[st][3]
         if dec is None: raise ValueError("Step " + st + " is not reversible")

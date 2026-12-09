@@ -177,7 +177,7 @@ def rle_decompress(s: str) -> str:
     return "".join(out)
 
 def gzip_compress(t: str) -> str:
-    return "GZIP:" + base64.b64encode(gzip.compress(t.encode())).decode()
+    return "GZIP:" + base64.b64encode(gzip.compress(t.encode(), mtime=0)).decode()
 
 def gzip_decompress(s: str) -> str:
     if s == "": return ""
@@ -297,11 +297,8 @@ def dedupe_decompress(s: str) -> str:
     if not raw: return ""
     return "\n".join(table[int(x, 36)] for x in raw.split(" "))
 
-# ---------- auto (try the useful pipelines, keep the smallest) ----------
+# ---------- auto (candidates are scored in auto_compress, smallest wins) ----------
 # only byte-exact reversible modes may appear here (clean/minify are lossless but not restorable)
-AUTO_CHAINS = [["gzip"], ["dedupe"], ["dedupe", "gzip"], ["dedupe", "rle"], ["rle"],
-               ["dictionary"], ["gzip", "dedupe"]]
-AUTO_SLOW_CHAINS = [["lz77"]]          # O(n*window): only worth it, and only fast, on small text
 AUTO_SLOW_LIMIT = 2048                 # chars — lz77 wins on tiny repetitive text, loses and costs 300ms at 4KB
 
 # AUTO picks the gzip level by how much data has to go through zlib: level 9 costs ~2.5x
@@ -309,11 +306,11 @@ AUTO_SLOW_LIMIT = 2048                 # chars — lz77 wins on tiny repetitive 
 AUTO_GZIP_LEVEL = 6
 AUTO_GZIP_LEVEL_SMALL = 9
 AUTO_SMALL_SOURCE = 2 * 1024 * 1024     # bytes
-_GZIP_LEN = {}
 
 
 def _gzip_at(chunk: str, level: int) -> str:
-    return "GZIP:" + base64.b64encode(gzip.compress(chunk.encode(), compresslevel=level)).decode()
+    return "GZIP:" + base64.b64encode(
+        gzip.compress(chunk.encode(), compresslevel=level, mtime=0)).decode()
 
 
 def _best_level(chunk: str) -> int:
@@ -362,10 +359,21 @@ def auto_compress(t: str) -> str:
             best = fine
     return "AUTO1:" + ",".join(best_key.split("+")) + "\n" + best
 
+# Modes the Worker can produce but this tool cannot read back. A Worker AUTO container
+# naming one of these means the file was compressed with something we have no decoder for.
+WORKER_ONLY = {"zstd", "brotli"}
+
+
 def auto_decompress(s: str) -> str:
     if s == "": return ""
     if not s.startswith("AUTO1:"): raise ValueError("Not auto-compressed data")
     nl = s.index("\n"); steps = s[6:nl].split(",")[::-1]; cur = s[nl + 1:]
+    for st in steps:
+        if st in WORKER_ONLY:
+            raise ValueError(
+                f"this file uses {st!r}, which only the Cloudflare Worker can decode. "
+                f"Re-encode it with ?mode=auto on a Worker built after the portability fix, "
+                f"or ask for ?mode=gzip/dedupe, which work everywhere.")
     for st in steps:
         dec = MODES[st][3]
         if dec is None: raise ValueError("Step " + st + " is not reversible")

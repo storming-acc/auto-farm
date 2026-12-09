@@ -28,6 +28,12 @@ const cases = {
   unicode: 'Unicode ✓ é 日本語 😀 ×3 ×3 ×3\n'.repeat(30),
   runs: 'a'.repeat(3000) + 'b'.repeat(2000),
   tabs: 'name\tvalue\tflag\n' + Array.from({ length: 200 }, (_, i) => `row${i % 5}\t${i}\tok`).join('\n'),
+  // NUL is the dedupe table separator and \\ is its escape character, so these must survive
+  // both encode and decode. A bare "\0" here used to silently corrupt the container.
+  nul: 'a\x00b\nc',
+  'nul-in-dupes': 'a\x00b\na\x00b\na\x00b',
+  backslash: 'back\\slash\nplain\\n',
+  'nul+backslash': 'a\x00b\nback\\slash\na\x00b',
 };
 for (const [name, text] of Object.entries(cases)) {
   for (const mode of ['auto', 'gzip', 'dedupe', 'rle', 'lz77', 'dictionary', 'zstd', 'brotli']) {
@@ -92,6 +98,25 @@ console.log('\n=== speed on ~1 MB ===');
   const t2 = Date.now();
   ok('1 MB auto encode+decode', dec.status === 200,
     `${(text.length / 1048576).toFixed(2)} MB -> ${(container.length / 1024).toFixed(1)} KB, encode ${t1 - t0} ms, decode ${t2 - t1} ms, chain ${enc.headers.get('x-textpress-steps')}`);
+}
+
+console.log('\n=== AUTO stays portable (decodable by textpress.py) ===');
+{
+  // zstd/brotli are Worker-only. If AUTO ever picks one, every file encoded here becomes
+  // unreadable by the CLI, so AUTO's recipe must be limited to the portable modes.
+  const portable = new Set(['gzip', 'dedupe', 'rle', 'lz77', 'dictionary', 'xz']);
+  for (const text of ['The quick brown fox. '.repeat(40), Array.from({ length: 300 }, (_, i) => `row ${i % 7} ok`).join('\n'), 'x'.repeat(5000)]) {
+    const enc = await call('/encode?mode=auto', text);
+    const steps = enc.headers.get('x-textpress-steps').split(',').filter(Boolean);
+    ok(`auto recipe portable: ${steps.join('+') || 'none'}`, steps.every((m) => portable.has(m)));
+  }
+  // explicit zstd/brotli must still work when asked for by name
+  for (const m of ['zstd', 'brotli']) {
+    const text = 'worker-only mode. '.repeat(50);
+    const enc = await call(`/encode?mode=${m}`, text);
+    const dec = await call(`/decode?mode=${m}`, await enc.text());
+    ok(`explicit ${m} still available`, dec.status === 200 && (await dec.text()) === text);
+  }
 }
 
 console.log(`\nRESULT: ${pass} passed, ${fail} failed`);

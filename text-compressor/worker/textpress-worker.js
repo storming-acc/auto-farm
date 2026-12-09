@@ -391,10 +391,10 @@ async function autoCompress(t) {
   const big = t.length > AUTO_BIG;
   const cands = [];
   cands.push(['gzip', await MODES.gzip.c(t)]);
-  if (nodeZlib) {
-    try { cands.push(['zstd', zstdCompress(t, 19)]); } catch { /* older runtime */ }
-    try { cands.push(['brotli', brotliCompress(t, 11)]); } catch { /* older runtime */ }
-  }
+  // zstd/brotli are NOT auto candidates on purpose: they often win by a few percent,
+  // but textpress.py has no decoder for them, so AUTO would quietly produce a file the
+  // CLI cannot restore. Ask for them by name (?mode=brotli) when you know you will only
+  // ever decode with the Worker.
   if (uniqueLineRatio(t) < 0.9) {
     const ded = dedupeCompress(t);
     cands.push(['dedupe', ded]);
