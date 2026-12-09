@@ -16,10 +16,8 @@ Tested by copying it alone to `/tmp` and running it against 8 MB files — works
 
 | file | copy it? | what it is |
 |---|---|---|
-| **`textpress.py`** | **YES** | Whole tool in one file: encode, decode, check, info, modes, selftest. |
-| `encode.py` / `decode.py` | only if you want them split | Separate halves. **Both need `text_compressor.py` next to them.** |
-| `codec.py` | optional | Split halves *plus* `batch` (whole folder) — also needs `text_compressor.py`. |
-| `text_compressor.py` | needed by the three above | The engine. Each of them does `from text_compressor import MODES`. |
+| **`textpress.py`** | **YES** | Whole tool in one file: encode, decode, check, info, pack, unpack, modes, selftest. |
+| `text_compressor.py` | no | The engine. `textpress.py` is generated from it; you never need it at runtime. |
 | `index.html` + `app.js` + `style.css` | for the web page | Drag-and-drop UI. Needs all three together in one folder. |
 | `standalone_version/encoder.py` | only if you want one-way files | Compress-only copy. No decoder in it at all. |
 | `standalone_version/decoder.py` | pair it with the encoder | Restore-only copy. Cannot compress, and does not verify. |
@@ -28,13 +26,14 @@ Tested by copying it alone to `/tmp` and running it against 8 MB files — works
 | `TEST-REPORT.md` | no | Test results. |
 | `build_single.py` | no | Regenerates `textpress.py` after editing `text_compressor.py`. |
 
-So there are three supported copies:
+So there are two supported copies:
 
-1. **`textpress.py` alone** — recommended.
-2. **`encode.py` + `decode.py` + `text_compressor.py`** — if you want the two tasks kept in
-   physically separate files (e.g. different people run each step).
-3. **`standalone_version/encoder.py` + `decoder.py`** — same split, but each file physically
-   contains only its own half. Two files total, neither needs `text_compressor.py`.
+1. **`textpress.py` alone** — recommended. If you want the two tasks kept in physically
+   separate files, `textpress.py encode` and `textpress.py decode` are already separate
+   commands; nothing else needs to be on disk.
+2. **`standalone_version/encoder.py` + `decoder.py`** — two files, each physically containing
+   only its own half. Neither needs `text_compressor.py`. Use this when different people or
+   machines genuinely must not hold both directions.
 
 For Cloudflare, copy the whole `worker/` folder (it is three small files).
 
@@ -133,12 +132,26 @@ internal checksum could decode to wrong text without any way to notice.
 ## Everyday commands
 
 ```bash
-# one file at a time
-python3 textpress.py encode -i big.txt -o big.az
-python3 textpress.py decode -i big.az -o back.txt
+# one file at a time — the input can be a bare path
+python3 textpress.py encode big.txt -o big.az
+python3 textpress.py decode big.az -o back.txt
 
-# a whole folder (see above)
-python3 textpress.py pack ~/notes
+# a whole folder: `pack`/`unpack`, or just point encode/decode at the folder
+python3 textpress.py pack   ~/notes
+python3 textpress.py encode ~/notes          # identical to pack
+python3 textpress.py decode ~/notes          # identical to unpack
+
+# did it round-trip? (writes nothing)
+python3 textpress.py check -i big.az --against big.txt
+python3 textpress.py encode big.az --check-only --against big.txt   # same thing
+
+# what is inside a file? (writes nothing)
+python3 textpress.py info big.az
+python3 textpress.py decode big.az --info                            # same thing
+
+# one-way modes are refused unless you insist
+python3 textpress.py encode notes.txt -o n.out -m smart-clean --allow-lossy
+```
 
 # "did the output match the input?" without restoring anything
 python3 textpress.py check -i big.az --against big.txt      # prints MATCH / MISMATCH

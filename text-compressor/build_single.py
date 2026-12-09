@@ -94,7 +94,33 @@ def _sidecar_path(p):
     return p + ".sha256"
 
 
-def _write_sidecar(out, original, packed, mode, steps):
+def _stat_meta(path):
+    """The file metadata worth putting back after a decode. Times in ns so nothing is lost."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return {"mode": st.st_mode & 0o7777,
+            "atime_ns": st.st_atime_ns,
+            "mtime_ns": st.st_mtime_ns}
+
+
+def _apply_meta(path, meta):
+    """Restore mode and timestamps. Never fatal: metadata is a nicety, the bytes are not."""
+    if not meta:
+        return False
+    try:
+        if "mode" in meta:
+            os.chmod(path, meta["mode"])
+        if "mtime_ns" in meta:
+            at = meta.get("atime_ns", meta["mtime_ns"])
+            os.utime(path, ns=(at, meta["mtime_ns"]))
+        return True
+    except (OSError, TypeError, ValueError):
+        return False
+
+
+def _write_sidecar(out, original, packed, mode, steps, src_path=None):
     if out == "-":
         return None
     import hashlib
@@ -106,6 +132,10 @@ def _write_sidecar(out, original, packed, mode, steps):
             "packed_bytes": len(packed),
             "packed_sha256": hashlib.sha256(packed).hexdigest(),
             "created": _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime())}
+    # so a decode can put the file back exactly as it was, not just with the right bytes
+    original_meta = _stat_meta(src_path) if src_path else None
+    if original_meta:
+        meta["original"] = original_meta
     p = _sidecar_path(out)
     _write_atomic(p, (_json.dumps(meta, indent=2) + "\\n").encode())
     return p
@@ -120,13 +150,39 @@ def _steps_of(blob):
 
 
 def cmd_encode(a):
+    if a.input is None:
+        a.input = a.path if a.path else "-"
+    elif a.path:
+        print("error: give the input once, either as a path or with -i", file=sys.stderr)
+        return 2
+    # decode.py had these two as flags on decode; keeping them where the file they act on
+    # comes from means there is one place to look instead of two scripts
+    if a.info:
+        return cmd_info(a)
+    if a.check_only:
+        if not a.against:
+            print("error: --check-only needs --against <original file>", file=sys.stderr)
+            return 2
+        return cmd_check(a)
+    if a.input != "-" and os.path.isdir(a.input):
+        # same thing as `pack`, so pointing it at a folder works from either verb
+        return cmd_pack(_ns(dir=a.input, mode=a.mode, suffix=a.suffix, force=a.force,
+                            no_recursive=a.no_recursive, include_hidden=a.include_hidden,
+                            dry_run=a.dry_run, verbose=a.verbose, quiet=a.quiet,
+                            json=a.json, no_keep_time=a.no_keep_time))
     if a.mode not in MODES:
         print(f"error: unknown mode {a.mode!r} (try: python3 textpress.py modes)", file=sys.stderr)
         return 1
     typ, fn, dec = MODES[a.mode][1], MODES[a.mode][2], MODES[a.mode][3]
     if dec is None:
-        print(f"error: {a.mode!r} is {typ} — not reversible, refusing to write it", file=sys.stderr)
-        return 1
+        if not a.allow_lossy:
+            rev = [m for m, v in MODES.items() if v[3] is not None]
+            print(f"error: {a.mode!r} is one-way — it cannot be decoded back.\\n"
+                  f"       pass --allow-lossy if that is what you want, or use one of:\\n"
+                  f"       {', '.join(rev)}", file=sys.stderr)
+            return 1
+        print(f"warning: {a.mode!r} is one-way — this output cannot be restored",
+              file=sys.stderr)
     if a.output != "-" and os.path.exists(a.output) and not a.force:
         print(f"error: {a.output} exists — pass --force to overwrite", file=sys.stderr)
         return 1
@@ -148,7 +204,7 @@ def cmd_encode(a):
         return 1
     packed = packed_text.encode()
     ms = (_time.time() - t0) * 1000
-    if not a.no_verify:
+    if not a.no_verify and dec is not None:
         try:
             restored = dec(packed_text)
         except Exception as e:                                  # noqa: BLE001
@@ -161,16 +217,40 @@ def cmd_encode(a):
             return 3
     _write_atomic(a.output, packed)
     if not a.no_sum:
-        _write_sidecar(a.output, original, packed, a.mode, _steps_of(packed_text))
+        _write_sidecar(a.output, original, packed, a.mode, _steps_of(packed_text),
+                       src_path=None if a.input == "-" else a.input)
+    # the compressed file carries the original's timestamps, so `ls -l` on a packed
+    # folder still shows when the content was written, not when it was compressed
+    if a.input != "-" and not a.no_keep_time:
+        _apply_meta(a.output, _stat_meta(a.input))
     saved = (1 - len(packed) / len(original)) * 100 if original else 0.0
     if not a.quiet:
+        if dec is None:
+            state = "ONE-WAY (cannot be restored)"
+        elif a.no_verify:
+            state = "UNVERIFIED"
+        else:
+            state = "verified"
         print(f"{len(original):,} -> {len(packed):,} bytes  saved {saved:.1f}%  "
               f"mode={a.mode} steps={','.join(_steps_of(packed_text))}  {ms/1000:.2f}s  "
-              f"{'verified' if not a.no_verify else 'UNVERIFIED'}", file=sys.stderr)
+              f"{state}", file=sys.stderr)
     return 0
 
 
 def cmd_decode(a):
+    if a.input is None:
+        a.input = a.path if a.path else "-"
+    elif a.path:
+        print("error: give the input once, either as a path or with -i", file=sys.stderr)
+        return 2
+    if a.input != "-" and os.path.isdir(a.input):
+        return cmd_unpack(_ns(dir=a.input, suffix=a.suffix, force=a.force,
+                              no_recursive=a.no_recursive, include_hidden=a.include_hidden,
+                              dry_run=a.dry_run, quiet=a.quiet, json=a.json,
+                              no_keep_time=a.no_keep_time,
+                              remove_source=getattr(a, "remove_source", False)))
+    if a.info:
+        return cmd_info(a)
     if a.output != "-" and os.path.exists(a.output) and not a.force:
         print(f"error: {a.output} exists — pass --force to overwrite", file=sys.stderr)
         return 1
@@ -220,8 +300,18 @@ def cmd_decode(a):
     else:
         verdict = "no SHA-256 on record — unverified"
     _write_atomic(a.output, restored)
+    meta = None
+    if a.input != "-" and os.path.exists(_sidecar_path(a.input)):
+        try:
+            meta = _json.load(open(_sidecar_path(a.input), encoding="utf-8")).get("original")
+        except Exception:                                       # noqa: BLE001
+            meta = None
+    if a.against and meta is None:
+        meta = _stat_meta(a.against)          # fall back to the original we were given
+    restored_meta = _apply_meta(a.output, meta) if a.output != "-" else False
     if not a.quiet:
-        print(f"{len(blob):,} -> {len(restored):,} bytes  mode={mode}  {verdict}", file=sys.stderr)
+        print(f"{len(blob):,} -> {len(restored):,} bytes  mode={mode}  {verdict}"
+              + ("  metadata restored" if restored_meta else ""), file=sys.stderr)
     return 0
 
 
@@ -342,6 +432,32 @@ def cmd_selftest(_a):
             if not same:
                 bad += 1
                 print(f"  FAIL folder round-trip: {name}")
+        # metadata: a file with an old timestamp and a non-default mode must come back as it
+        # was, not with the time it was unpacked
+        one = os.path.join(src, "a.txt")
+        stamp = 1_483_000_000_000_000_000          # 2016-12-27, in ns
+        try:
+            os.utime(one, ns=(stamp, stamp))
+            os.chmod(one, 0o640)
+            cmd_pack(_ns(dir=src, mode="auto", suffix=".tpz", force=True, no_recursive=False,
+                         include_hidden=False, dry_run=False, verbose=False, quiet=True,
+                         json=False, no_keep_time=False))
+            os.unlink(one)
+            cmd_unpack(_ns(dir=src, suffix=".tpz", force=True, no_recursive=False,
+                           include_hidden=False, dry_run=False, quiet=True, json=False,
+                           no_keep_time=False, remove_source=False))
+            st = os.stat(one)
+            total += 2
+            if st.st_mtime_ns != stamp:
+                bad += 1
+                print(f"  FAIL mtime not restored: {st.st_mtime_ns} != {stamp}")
+            if (st.st_mode & 0o777) != 0o640:
+                bad += 1
+                print(f"  FAIL mode not restored: {oct(st.st_mode & 0o777)} != 0o640")
+        except OSError as e:
+            total += 2
+            bad += 2
+            print(f"  FAIL metadata round-trip: {e}")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print(f"selftest: {total - bad}/{total} round-trips passed")
@@ -483,14 +599,14 @@ def cmd_pack(a):
             print(f"{tag} BLOCK {path}: verification failed, nothing written", file=sys.stderr)
             continue
         if not a.dry_run:
-            try:
-                src_mode = os.stat(path).st_mode & 0o777
-            except OSError:
-                src_mode = None
-            _write_atomic(dst, packed, src_mode)
+            src_meta = _stat_meta(path)
+            _write_atomic(dst, packed, src_meta["mode"] if src_meta else None)
             # always written: the sidecar is the only thing that can catch a container that
             # still decodes but decodes to the wrong text (a flipped byte in an id list)
-            _write_sidecar(dst, original, packed, a.mode, _steps_of(packed_text))
+            _write_sidecar(dst, original, packed, a.mode, _steps_of(packed_text),
+                           src_path=path)
+            if src_meta and not getattr(a, "no_keep_time", False):
+                _apply_meta(dst, src_meta)
         ms = (_time.time() - t0) * 1000
         done.append((path, len(original), len(packed)))
         total_in += len(original)
@@ -522,6 +638,10 @@ def cmd_pack(a):
             "blocked": len(mismatched),
             "input_bytes": total_in, "output_bytes": total_out,
             "saved_percent": round(saved, 2), "seconds": round(elapsed, 2),
+            # per-file detail, so a script can act on individual results
+            "results": [{"path": p, "input_bytes": i, "output_bytes": o,
+                         "saved_percent": round(100 * (1 - o / i), 2) if i else 0.0}
+                        for p, i, o in done],
         }))
     if mismatched:
         return 3
@@ -579,11 +699,13 @@ def cmd_unpack(a):
         # check against the sidecar the encoder wrote, before anything lands on disk
         sumfile = _sidecar_path(path)
         want = None
+        want_meta = None
         if os.path.exists(sumfile):
             try:
                 import json as _json
                 meta = _json.loads(open(sumfile, encoding="utf-8").read())
                 want = meta.get("original_sha256")
+                want_meta = meta.get("original")
             except (OSError, ValueError):
                 want = None
         if want:
@@ -598,11 +720,19 @@ def cmd_unpack(a):
             print(f"{tag} WARN  {path}: no .sha256 sidecar — restored without verification",
                   file=sys.stderr)
         if not a.dry_run:
-            try:
-                src_mode = os.stat(path).st_mode & 0o777
-            except OSError:
-                src_mode = None
-            _write_atomic(dst, restored, src_mode)
+            meta = want_meta if want_meta else _stat_meta(path)
+            _write_atomic(dst, restored, meta.get("mode") if meta else None)
+            if (meta and not getattr(a, "no_keep_time", False)
+                    and not _apply_meta(dst, meta) and not a.quiet):
+                print(f"{tag} note  {path}: could not restore timestamps", file=sys.stderr)
+            if getattr(a, "remove_source", False):
+                # only ever after the restored file is written and verified: this cannot
+                # lose data, because dst already holds the exact bytes
+                for victim in (path, sumfile):
+                    try:
+                        os.unlink(victim)
+                    except OSError:
+                        pass
         done.append((path, len(restored), len(restored)))
         total_out += len(restored)
         if not a.quiet:
@@ -641,6 +771,8 @@ def add_folder_commands(sub):
     p.add_argument("--no-recursive", action="store_true", help="only this folder, no subfolders")
     p.add_argument("--include-hidden", action="store_true", help="also dotfiles and dot-folders")
     p.add_argument("-n", "--dry-run", action="store_true", help="show what would happen")
+    p.add_argument("--no-keep-time", action="store_true",
+                   help="do not copy the original's mode/timestamps onto the output")
     p.add_argument("-v", "--verbose", action="store_true", help="list every skipped file too")
     p.add_argument("-q", "--quiet", action="store_true", help="only the summary")
     p.add_argument("--json", action="store_true", help="machine-readable summary on stdout")
@@ -653,6 +785,10 @@ def add_folder_commands(sub):
     u.add_argument("--no-recursive", action="store_true", help="only this folder")
     u.add_argument("--include-hidden", action="store_true", help="also dotfiles and dot-folders")
     u.add_argument("-n", "--dry-run", action="store_true", help="show what would happen")
+    u.add_argument("--no-keep-time", action="store_true",
+                   help="do not restore the original's mode/timestamps")
+    u.add_argument("--remove-source", action="store_true",
+                   help="after a verified restore, delete the .az and its sidecar")
     u.add_argument("-q", "--quiet", action="store_true", help="only the summary")
     u.add_argument("--json", action="store_true", help="machine-readable summary on stdout")
     u.set_defaults(fn=cmd_unpack)
@@ -663,21 +799,51 @@ def main(argv=None):
                                 description="TextPress — text compression in one file.")
     sub = p.add_subparsers(dest="cmd", required=True)
     e = sub.add_parser("encode", help="compress (verified before writing)")
-    e.add_argument("-i", "--input", default="-")
+    # a bare path is accepted too, so `encode notes/` and `encode -i notes/` both work
+    e.add_argument("path", nargs="?", help="input file or folder (same as -i)")
+    e.add_argument("-i", "--input", default=None)
     e.add_argument("-o", "--output", default="-")
     e.add_argument("-m", "--mode", default="auto")
+    e.add_argument("--allow-lossy", action="store_true",
+                   help="permit a one-way mode (smart-clean, minify-code, ...) whose output "
+                        "cannot be restored")
     e.add_argument("--no-verify", action="store_true")
+    e.add_argument("--check-only", action="store_true",
+                   help="verify a file against --against, write nothing")
+    e.add_argument("--info", action="store_true",
+                   help="print what a compressed file contains, write nothing")
+    e.add_argument("--against", help="original file to verify against, for --check-only")
     e.add_argument("--no-sum", action="store_true")
     e.add_argument("--force", action="store_true")
+    e.add_argument("-s", "--suffix", default=".az", help="folder mode: output suffix")
+    e.add_argument("--no-recursive", action="store_true", help="folder mode: top level only")
+    e.add_argument("--include-hidden", action="store_true", help="folder mode: include dotfiles")
+    e.add_argument("-n", "--dry-run", action="store_true", help="folder mode: write nothing")
+    e.add_argument("-v", "--verbose", action="store_true", help="folder mode: list skips")
+    e.add_argument("--json", action="store_true", help="folder mode: JSON summary")
+    e.add_argument("--no-keep-time", action="store_true",
+                   help="do not copy the original's mode/timestamps onto the output")
     e.add_argument("-q", "--quiet", action="store_true", help="no summary line")
     e.set_defaults(fn=cmd_encode)
     d = sub.add_parser("decode", help="restore (verified against the original's SHA-256)")
-    d.add_argument("-i", "--input", default="-")
+    d.add_argument("path", nargs="?", help="compressed file or folder (same as -i)")
+    d.add_argument("-i", "--input", default=None)
     d.add_argument("-o", "--output", default="-")
     d.add_argument("-m", "--mode")
     d.add_argument("--against")
+    d.add_argument("--info", action="store_true",
+                   help="print what the file contains and exit, writes nothing")
     d.add_argument("--no-verify", action="store_true")
     d.add_argument("--force", action="store_true")
+    d.add_argument("-s", "--suffix", default=".az", help="folder mode: suffix to look for")
+    d.add_argument("--no-recursive", action="store_true", help="folder mode: top level only")
+    d.add_argument("--include-hidden", action="store_true", help="folder mode: include dotfiles")
+    d.add_argument("-n", "--dry-run", action="store_true", help="folder mode: write nothing")
+    d.add_argument("--json", action="store_true", help="folder mode: JSON summary")
+    d.add_argument("--remove-source", action="store_true",
+                   help="folder mode: after a verified restore, delete the .az")
+    d.add_argument("--no-keep-time", action="store_true",
+                   help="do not restore the original's mode/timestamps")
     d.add_argument("-q", "--quiet", action="store_true", help="no summary line")
     d.set_defaults(fn=cmd_decode)
     c = sub.add_parser("check", help="compare a compressed file to the original, writes nothing")

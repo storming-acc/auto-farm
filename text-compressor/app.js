@@ -264,6 +264,12 @@ const Compressors = {
       return await new Response(stream).text();
     }
   },
+  'xz': {
+    label:'XZ', group:'Compress', type:'Reversible', browser:false,
+    desc:'The best ratio on large logs, but browsers have no xz codec — CompressionStream only does gzip and deflate. Use textpress.py for this mode: python3 textpress.py encode -i big.txt -o big.az -m xz',
+    compress(t){ throw new Error('xz needs the Python tool: python3 textpress.py encode -i big.txt -o big.az -m xz'); },
+    decompress(s){ throw new Error('xz needs the Python tool: python3 textpress.py decode -i big.az -o out.txt'); }
+  },
   'dictionary': {
     label:'Word Dictionary', group:'Compress', type:'Reversible',
     desc:'Replaces frequent words with short codes (§a§, §b§…). Header holds the dictionary. Fully reversible, great for prose.',
@@ -317,7 +323,7 @@ const Compressors = {
     }
   }
 };
-const MODE_ORDER=['smart-clean','remove-duplicates','minify-json','minify-code','strip-html','auto','dedupe','lz77','huffman','lzw','rle','gzip','dictionary','abbreviate','remove-filler','aggressive'];
+const MODE_ORDER=['smart-clean','remove-duplicates','minify-json','minify-code','strip-html','auto','xz','dedupe','lz77','huffman','lzw','rle','gzip','dictionary','abbreviate','remove-filler','aggressive'];
 
 /* ---------- UI ---------- */
 const SAMPLES={
@@ -339,7 +345,8 @@ const modeSelect=$('modeSelect'), inputEl=$('inputText'), outputEl=$('outputText
 (function buildModes(){
   const groups={}; MODE_ORDER.forEach(k=>{ const m=Compressors[k]; (groups[m.group]=groups[m.group]||[]).push([k,m]); });
   for(const [g,items] of Object.entries(groups)){ const og=document.createElement('optgroup'); og.label=g;
-    for(const [k,m] of items){ const o=document.createElement('option'); o.value=k; o.textContent=m.label+'  ·  '+m.type; og.appendChild(o); }
+    for(const [k,m] of items){ const o=document.createElement('option'); o.value=k;
+      o.textContent=m.label+'  ·  '+m.type+(m.browser===false?'  ·  Python only':''); og.appendChild(o); }
     modeSelect.appendChild(og); }
 })();
 function currentMode(){ return Compressors[modeSelect.value]; }

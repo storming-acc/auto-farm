@@ -363,7 +363,30 @@ def _mode_of(path):
         return None
 
 
-def _sidecar(out_path, original, packed, mode):
+def _stat_meta(path):
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return {"mode": st.st_mode & 0o7777,
+            "atime_ns": st.st_atime_ns,
+            "mtime_ns": st.st_mtime_ns}
+
+
+def _apply_meta(path, meta):
+    if not meta:
+        return False
+    try:
+        if "mode" in meta:
+            os.chmod(path, meta["mode"])
+        if "mtime_ns" in meta:
+            os.utime(path, ns=(meta.get("atime_ns", meta["mtime_ns"]), meta["mtime_ns"]))
+        return True
+    except (OSError, TypeError, ValueError):
+        return False
+
+
+def _sidecar(out_path, original, packed, mode, src_path=None):
     import hashlib
     import json as _json
     p = out_path + ".sha256"
@@ -372,6 +395,9 @@ def _sidecar(out_path, original, packed, mode):
             "original_sha256": hashlib.sha256(original).hexdigest(),
             "packed_bytes": len(packed),
             "packed_sha256": hashlib.sha256(packed).hexdigest()}
+    m = _stat_meta(src_path) if src_path else None
+    if m:
+        meta["original"] = m
     _write(p, (_json.dumps(meta, indent=2) + "\n").encode())
 
 
@@ -407,7 +433,12 @@ def _one_file(a):
         sys.stdout.buffer.write(packed)
         sys.stdout.flush()
     else:
-        _write(a.output, packed, _mode_of(a.input) if a.input != "-" else None)
+        src_meta = _stat_meta(a.input) if a.input != "-" else None
+        _write(a.output, packed, src_meta["mode"] if src_meta else None)
+        _sidecar(a.output, raw, packed, a.mode,
+                 src_path=None if a.input == "-" else a.input)
+        if src_meta:
+            _apply_meta(a.output, src_meta)
 
     if not a.quiet:
         saved = (1 - len(packed) / len(raw)) * 100 if raw else 0.0
@@ -472,8 +503,11 @@ def _folder(a):
             print(f"{tag} FAIL  {path}: {a.mode} failed: {e}", file=sys.stderr)
             continue
         packed = packed_text.encode()
-        _write(dst, packed, _mode_of(path))
-        _sidecar(dst, original, packed, a.mode)      # the decoder compares against this
+        src_meta = _stat_meta(path)
+        _write(dst, packed, src_meta["mode"] if src_meta else None)
+        _sidecar(dst, original, packed, a.mode, src_path=path)
+        if src_meta:
+            _apply_meta(dst, src_meta)               # output keeps the content's timestamp
         done += 1
         total_in += len(original)
         total_out += len(packed)

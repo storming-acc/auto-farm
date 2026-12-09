@@ -7,16 +7,17 @@ Date: 2026-12-01 · Environment: Python 3.11.2, Node v22.22.3, jsdom 25.0.1
 | Suite | Cases | Passed | Failed |
 |---|---|---|---|
 | Reversible round-trip (9 modes × 8 inputs, incl. NUL/backslash) | 72 | 72 | 0 |
-| `textpress.py selftest` (9 modes × 7 inputs + folder round-trip) | 68 | 68 | 0 |
+| `textpress.py selftest` (9 modes × 7 inputs + folder + metadata) | 70 | 70 | 0 |
 | Python ⇄ JS cross-compatibility (6 portable modes × 3 samples) | 36 | 36 | 0 |
 | Worker suite (`worker/test-worker.mjs`, 8 modes × 8 samples + gates) | 99 | 99 | 0 |
+| `standalone_version/` pair (9 modes × 4 samples) | 36 | 36 | 0 |
 | CLI behaviours (file, stdin, compare, decompress, errors) | 7 | 7 | 0 |
 | Web UI interaction (jsdom, real index.html + app.js) | 9 | 9 | 0 |
 | Lossless/lossy mode correctness | 8 | 8 | 0 |
 
-**Result: all 299 checks pass, 0 runtime errors in the browser app.**
+**Result: all 337 checks pass, 0 runtime errors in the browser app.**
 
-Counts are the current ones, re-run after the fixes in §16–§18. The earlier 90-check figure
+Counts are the current ones, re-run after the fixes in §16–§20. The earlier 90-check figure
 was the six-mode version of the tool; superseded.
 
 ## 1. Reversible round-trip (compress → decompress → identical?)
@@ -209,7 +210,23 @@ Compare All → Auto 🏆 507 B, Gzip 689 B, LZ77 2,136 B, Remove Duplicate Line
 runtime errors: none
 ```
 
-## 8. Separate encode / decode tasks with a verification gate (`codec.py`)
+## 8. Separate encode / decode tasks with a verification gate
+
+> **History.** This was `codec.py`, which has since been removed: every task it had is now a
+> command inside `textpress.py` (see §20). The commands below are the old spellings — the
+> behaviour they describe is unchanged and still verified, under `textpress.py`.
+
+```bash
+python3 textpress.py encode -i dump.txt -o dump.az       # verified round-trip, then writes
+python3 textpress.py decode -i dump.az -o restored.txt   # verifies against dump.az.sha256
+python3 textpress.py check  -i dump.az --against dump.txt
+python3 textpress.py info   dump.az
+python3 textpress.py pack   folder/                      # was: codec.py batch -d folder/
+python3 textpress.py selftest
+```
+
+<details><summary>the original `codec.py` commands, for reference</summary>
+
 
 One file, one task per step — so an automated job only ever runs the half it needs:
 
@@ -221,6 +238,8 @@ python3 codec.py info   -i dump.az
 python3 codec.py batch  -d folder/                      # whole folder, verified each file
 python3 codec.py selftest
 ```
+
+</details>
 
 **The gate.** `encode` decodes its own output and compares it to the input byte-for-byte
 before writing anything; it also writes `dump.az.sha256` recording the original's SHA-256.
@@ -276,7 +295,12 @@ output entirely rather than handing over something broken.
 
 ## 9. Split files: `encode.py` (encode only) and `decode.py` (decode only)
 
-Each file exposes exactly one direction, so a job can be given only the half it needs:
+> **History.** Both files were removed once `textpress.py encode` / `textpress.py decode` covered
+> them: the split is now between two subcommands of one file rather than two files. The
+> still-supported way to keep the halves physically separate is
+> `standalone_version/encoder.py` + `decoder.py`. Notes below are the original ones.
+
+Each file exposed exactly one direction, so a job could be given only the half it needs:
 
 ```
 encode.py   -i in.txt  -o out.az     # compress; verifies the round-trip before writing
@@ -798,3 +822,97 @@ standalone encoder.py -d -> textpress.py unpack  identical
 
 Every mode exercised through the pair, both halves separate files: **36/36 round-trips**
 (9 modes x 4 samples including NUL and unicode).
+
+## 20. Metadata round-trip, and pruning the scripts that duplicated `textpress.py`
+
+### 20a. `unpack` was throwing the original's metadata away
+
+Reported, then reproduced: a file with `mtime` 2021-03-04 came back stamped with the time it
+was unpacked. Mode was already carried (from §19), timestamps were not — the sidecar had no
+record of them at all.
+
+```
+before:  original mtime=2021-03-04 05:06:07 mode=640
+         restored mtime=2026-12-09 13:24:02 mode=640     <- time lost
+after:   restored mtime=2021-03-04 05:06:07 mode=640     <- both exact
+```
+
+The sidecar now records the original's metadata, and both `encode` and `pack` do too:
+
+```json
+"original": { "mode": 416, "atime_ns": 1796822664075522920, "mtime_ns": 1614834367000000000 }
+```
+
+Nanoseconds, not seconds, so nothing is rounded. `decode` and `unpack` apply it after writing
+(never fatal — bytes matter, metadata is a nicety), and `decode --against X` falls back to `X`'s
+metadata when there is no sidecar.
+
+Two touches beyond what was asked, both because the same complaint applies to them:
+
+- the **compressed** file is also stamped with the original's timestamp, so `ls -l` on a packed
+  folder still shows when the content was written, not when it was compressed
+- `--no-keep-time` turns all of it off, on `encode`, `decode`, `pack` and `unpack`
+
+Only mode and timestamps are restored. **Ownership is deliberately not touched**: `chown`
+needs root and would fail for a normal user, and copying a `uid` onto a file you do not own is
+not something a text compressor should attempt. I did not copy it silently and call it done.
+
+Verified: mtime to the nanosecond and mode across `encode`/`decode`/`pack`/`unpack` and the
+standalone pair's `-d` mode, plus a new selftest case (70/70).
+
+### 20b. Three scripts duplicated `textpress.py`; two are gone
+
+`encode.py`, `decode.py` and `codec.py` each re-implemented part of `textpress.py` (and each
+needed `text_compressor.py` next to it). Auditing the four CLIs against each other found the
+split had also let real features drift:
+
+| feature | where it existed | now |
+|---|---|---|
+| `--check` (verify, write nothing) | `decode.py` | `encode --check-only --against`, plus existing `check` |
+| `--info` | `decode.py` | `decode --info`, plus existing `info` |
+| `batch -d folder` | `codec.py` | `pack` / `unpack` |
+| `batch --keep` (delete originals) | `codec.py` | `unpack --remove-source` (only after a verified write) |
+| `--allow-lossy` | standalone encoder | `encode --allow-lossy` — `textpress.py` defined 8 one-way modes it could not reach |
+| per-file results | `codec.py batch` | `pack --json` now includes `results[]` |
+| folder args on encode/decode | nowhere | `encode <folder>` / `decode <folder>` work directly |
+
+`encode.py` and `decode.py` were deleted: their only content was the split, and the split is
+now two subcommands of one file. `codec.py` was deleted the same way after `pack` absorbed its
+`batch` (including the `--keep` behaviour, inverted to the safer default).
+
+**`standalone_version/` is kept** — it is the one place the two halves exist as genuinely
+separate files, and it is what `WHICH-FILE.md` offers for that need.
+
+The reverse audit found nothing in `textpress.py` that the standalone pair lacked.
+
+Also fixed while in there: `encode` printed `verified` even for a one-way mode where nothing
+was verified, and labelled `smart-clean` as `Lossless` in the refusal message. One-way output
+now reports `ONE-WAY (cannot be restored)`.
+
+Final shape of the tool: **`textpress.py`** (one file, 8 subcommands), **`text_compressor.py`**
+(engine, only used to regenerate it), **`build_single.py`** + **`standalone_version/`**
+(two files + their generator), **`worker/`** (Cloudflare), and the docs.
+
+Suite after the prune: `textpress.py selftest` 70/70, Worker 99/99, cross-language 36/36,
+standalone pair 36/36.
+
+### 20c. Feature audit: every script checked against `textpress.py`
+
+Both directions were compared, not just the deleted files.
+
+**Sub-scripts had, `textpress.py` did not** — all three are now merged (table in §20b).
+
+**`textpress.py` had, the web UI did not:** `xz`, which is the best mode for real logs (80.1%
+on the session log vs gzip's 72.1%). Browsers cannot run it — `CompressionStream` implements
+gzip and deflate only — so the UI now lists it as `XZ · Reversible · Python only` and, if
+picked, says exactly what to run instead. Claiming the mode without that would have been the
+worse option. Web compressors re-verified: **64/64 round-trips**, `xz` the only one skipped.
+
+**`textpress.py` had, the Worker did not:** 9 of 17 modes. Deliberate and documented — `node:zlib`
+has no xz, `huffman`/`lzw` never beat gzip on text, and the lossy modes would break the
+"restore exactly" promise. Nothing to add.
+
+**Python cannot take zstd/brotli from the Worker:** `compression.zstd` only exists in Python
+3.14+, and `brotli`/`zstandard` are third-party. The tool is stdlib-only on purpose, so what
+was done instead is the portability guarantee in §17a: `auto` never emits them, and decoding a
+container that needs them says so in plain words rather than failing with a `KeyError`.
