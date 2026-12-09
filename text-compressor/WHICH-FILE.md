@@ -96,6 +96,7 @@ That is the whole thing. Details worth knowing:
 
 | | what it does |
 |---|---|
+| prints | nothing on success; `-v` for per-file sizes and skips, `--json` for a summary |
 | scope | walks subfolders too (`--no-recursive` to stop at the top level) |
 | skips | `.git`, `.venv`, `node_modules`, dotfiles, symlinks, and by extension anything already compressed or binary (`.png`, `.zip`, `.pdf`, …) |
 | also skips | files that are already TextPress output (checked by content, not just name), empty files, and anything that is not valid UTF-8 |
@@ -105,6 +106,7 @@ That is the whole thing. Details worth knowing:
 | safety | each file is decoded and compared before its output is written; a failure is reported as `BLOCK` and nothing is written |
 
 ```bash
+python3 textpress.py pack ~/notes -v              # per-file sizes
 python3 textpress.py pack ~/notes -n              # dry run: shows real sizes, writes nothing
 python3 textpress.py pack ~/notes -m dedupe       # force one mode
 python3 textpress.py pack ~/notes -s .tpz         # different suffix
@@ -129,28 +131,45 @@ A `WARN` means that container had no sidecar, so there was nothing to compare ag
 file is still restored (it is your data), but a corrupted container in a mode without an
 internal checksum could decode to wrong text without any way to notice.
 
-## Everyday commands
+## Day to day
 
 ```bash
-# one file at a time — the input can be a bare path
-python3 textpress.py encode big.txt -o big.az
-python3 textpress.py decode big.az -o back.txt
+python3 textpress.py encode big.txt          # -> big.txt.az   (says nothing)
+python3 textpress.py decode big.txt.az       # -> big.txt      (says nothing)
 
-# a whole folder: `pack`/`unpack`, or just point encode/decode at the folder
-python3 textpress.py pack   ~/notes
-python3 textpress.py encode ~/notes          # identical to pack
-python3 textpress.py decode ~/notes          # identical to unpack
+python3 textpress.py pack   ~/notes          # -> a .az beside every text file
+python3 textpress.py unpack ~/notes          # -> the originals back
+```
 
-# did it round-trip? (writes nothing)
-python3 textpress.py check -i big.az --against big.txt
-python3 textpress.py encode big.az --check-only --against big.txt   # same thing
+Three rules the tool follows, everywhere:
 
-# what is inside a file? (writes nothing)
-python3 textpress.py info big.az
-python3 textpress.py decode big.az --info                            # same thing
+1. **It writes a file.** No `-o` means "next to the input": `a.txt` → `a.txt.az`. Nothing
+   is ever dumped into your terminal unless you ask with `-o -`.
+2. **It never overwrites.** If `a.txt.az` is already there, it stops and says
+   `error: a.txt.az exists — pass --force to overwrite`. Exit 1. Same for `decode`.
+3. **It says nothing when it works.** Silence means success. `-v` brings back the size,
+   mode and timing; errors and warnings always print.
 
-# one-way modes are refused unless you insist
+```bash
+python3 textpress.py encode big.txt -v       # 337,014 -> 6,623 bytes  saved 98.0%  ...
+python3 textpress.py encode big.txt -o -     # the only way to get it on stdout
+```
+
+Asking what a file is, or whether it round-trips, writes nothing and always prints:
+
+```bash
+python3 textpress.py info  big.txt.az
+python3 textpress.py check big.txt.az --against big.txt      # MATCH / MISMATCH
+```
+
+`textpress.py -h` has a worked example for every command, and so does
+`textpress.py <command> -h`. A few you might not guess:
+
+```bash
 python3 textpress.py encode notes.txt -o n.out -m smart-clean --allow-lossy
+python3 textpress.py pack ~/notes -n                     # dry run
+python3 textpress.py pack ~/notes -v --json | jq .saved_percent
+python3 textpress.py unpack ~/notes --remove-source --force
 ```
 
 # "did the output match the input?" without restoring anything

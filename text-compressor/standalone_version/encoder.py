@@ -533,7 +533,8 @@ def main(argv=None):
         epilog="Exit codes: 0 written, 1 error, 2 usage.",
     )
     p.add_argument("-i", "--input", default="-", help="input file (default: stdin)")
-    p.add_argument("-o", "--output", default="-", help="output file (default: stdout)")
+    p.add_argument("-o", "--output", metavar="FILE",
+                   help="where to write (default: next to the input; use -o - for stdout)")
     p.add_argument("-d", "--dir", help="compress every text file under this folder instead")
     p.add_argument("-s", "--suffix", default=".az", help="output suffix in --dir mode")
     p.add_argument("--no-recursive", action="store_true", help="--dir: top level only")
@@ -543,7 +544,10 @@ def main(argv=None):
     p.add_argument("--allow-lossy", action="store_true",
                    help="permit a one-way mode, whose output this tool's decoder cannot restore")
     p.add_argument("--force", action="store_true", help="overwrite an existing output file")
-    p.add_argument("-q", "--quiet", action="store_true", help="no summary line")
+    p.add_argument("-v", "--verbose", action="store_true",
+                   help="report the size and what was done")
+    p.add_argument("-q", "--quiet", action="store_true",
+                   help="accepted for old scripts; success is already silent")
     p.add_argument("--list", action="store_true", help="list modes and exit")
     a = p.parse_args(argv)
 
@@ -564,6 +568,12 @@ def main(argv=None):
 
     if a.dir:
         return _folder(a)
+    if a.output is None:
+        if a.input == "-":
+            print("error: reading from stdin — say where to write with -o FILE "
+                  "(or -o - to print it)", file=sys.stderr)
+            return 2
+        a.output = a.input + ".az"
     return _one_file(a)
 
 

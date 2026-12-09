@@ -521,10 +521,22 @@ def _steps_of(blob):
 
 
 def cmd_encode(a):
+    explicit_stdout = a.output == "-"
     if a.input is None:
         a.input = a.path if a.path else "-"
     elif a.path:
         print("error: give the input once, either as a path or with -i", file=sys.stderr)
+        return 2
+    # -o was never given: write a file next to the input and say nothing about it. Output
+    # only goes to a terminal when the user asks for it with -o -.
+    if a.output is None:
+        if a.input == "-":
+            print("error: reading from stdin — say where to write with -o FILE "
+                  "(or -o - to print it)", file=sys.stderr)
+            return 2
+        a.output = a.input + a.suffix
+    if not explicit_stdout and a.output != "-" and os.path.isdir(a.output):
+        print(f"error: {a.output} is a folder — give a file name", file=sys.stderr)
         return 2
     # decode.py had these two as flags on decode; keeping them where the file they act on
     # comes from means there is one place to look instead of two scripts
@@ -595,14 +607,16 @@ def cmd_encode(a):
     if a.input != "-" and not a.no_keep_time:
         _apply_meta(a.output, _stat_meta(a.input))
     saved = (1 - len(packed) / len(original)) * 100 if original else 0.0
-    if not a.quiet:
+    # Silent on success, like cp and gzip: the file is on disk, that is the report. --verbose
+    # brings back the size/time line for when you want to know if it was worth it.
+    if a.verbose:
         if dec is None:
             state = "ONE-WAY (cannot be restored)"
         elif a.no_verify:
             state = "UNVERIFIED"
         else:
             state = "verified"
-        print(f"{len(original):,} -> {len(packed):,} bytes  saved {saved:.1f}%  "
+        print(f"{a.output}: {len(original):,} -> {len(packed):,} bytes  saved {saved:.1f}%  "
               f"mode={a.mode} steps={','.join(_steps_of(packed_text))}  {ms/1000:.2f}s  "
               f"{state}", file=sys.stderr)
     return 0
@@ -613,6 +627,18 @@ def cmd_decode(a):
         a.input = a.path if a.path else "-"
     elif a.path:
         print("error: give the input once, either as a path or with -i", file=sys.stderr)
+        return 2
+    if a.output is None:
+        if a.input == "-":
+            print("error: reading from stdin — say where to write with -o FILE "
+                  "(or -o - to print it)", file=sys.stderr)
+            return 2
+        if a.input.endswith(a.suffix) and len(a.input) > len(a.suffix):
+            a.output = a.input[:-len(a.suffix)]
+        else:
+            a.output = a.input + ".out"
+    if a.output != "-" and os.path.isdir(a.output):
+        print(f"error: {a.output} is a folder — give a file name", file=sys.stderr)
         return 2
     if a.input != "-" and os.path.isdir(a.input):
         return cmd_unpack(_ns(dir=a.input, suffix=a.suffix, force=a.force,
@@ -680,8 +706,8 @@ def cmd_decode(a):
     if a.against and meta is None:
         meta = _stat_meta(a.against)          # fall back to the original we were given
     restored_meta = _apply_meta(a.output, meta) if a.output != "-" else False
-    if not a.quiet:
-        print(f"{len(blob):,} -> {len(restored):,} bytes  mode={mode}  {verdict}"
+    if a.verbose:
+        print(f"{a.output}: {len(blob):,} -> {len(restored):,} bytes  mode={mode}  {verdict}"
               + ("  metadata restored" if restored_meta else ""), file=sys.stderr)
     return 0
 
@@ -948,7 +974,7 @@ def cmd_pack(a):
             continue
         if os.path.exists(dst) and not a.force:
             skipped.append((path, f"{os.path.basename(dst)} exists"))
-            if not a.quiet:
+            if a.verbose:
                 print(f"{tag} skip  {path}: {os.path.basename(dst)} already exists "
                       f"(--force to redo)", file=sys.stderr)
             continue
@@ -982,7 +1008,7 @@ def cmd_pack(a):
         done.append((path, len(original), len(packed)))
         total_in += len(original)
         total_out += len(packed)
-        if not a.quiet:
+        if getattr(a, "verbose", False):
             pct = 100 * (1 - len(packed) / len(original))
             print(f"{tag} {'would ' if a.dry_run else ''}{_human_bytes(len(original)):>9}"
                   f" -> {_human_bytes(len(packed)):>9}  {pct:5.1f}% saved  "
@@ -990,7 +1016,7 @@ def cmd_pack(a):
 
     elapsed = _time.time() - t_start
     saved = (1 - total_out / total_in) * 100 if total_in else 0.0
-    if not a.quiet:
+    if getattr(a, "verbose", False) or a.dry_run:
         print("", file=sys.stderr)
         print(f"# pack {a.mode}: {len(done)} files {'to write' if a.dry_run else 'written'}, "
               f"{len(skipped)} skipped, {len(failed)} failed, {len(mismatched)} blocked",
@@ -1106,12 +1132,12 @@ def cmd_unpack(a):
                         pass
         done.append((path, len(restored), len(restored)))
         total_out += len(restored)
-        if not a.quiet:
+        if getattr(a, "verbose", False):
             print(f"{tag} {'would restore' if a.dry_run else 'restored'} "
                   f"{_human_bytes(len(restored)):>9}  {path} -> {dst}", file=sys.stderr)
 
     elapsed = _time.time() - t_start
-    if not a.quiet:
+    if getattr(a, "verbose", False) or a.dry_run:
         print("", file=sys.stderr)
         print(f"# unpack: {len(done)} files {'to restore' if a.dry_run else 'restored'}, "
               f"{len(skipped)} skipped, "
@@ -1133,103 +1159,351 @@ def cmd_unpack(a):
     return 0 if not failed else 1
 
 
+HELP_EPILOG = """\
+examples
+  compress one file            textpress.py encode notes.txt
+                                 -> writes notes.txt.az, original untouched
+  restore it                   textpress.py decode notes.txt.az
+                                 -> writes notes.txt back, refuses if it exists
+  a whole folder               textpress.py pack  ~/notes
+  put the folder back          textpress.py unpack ~/notes
+
+  pick a mode                  textpress.py encode dump.sql -m dedupe
+  was it worth it?             textpress.py info dump.sql.az
+  prove it round-trips         textpress.py check dump.sql.az --against dump.sql
+
+  dry run, nothing written     textpress.py pack ~/notes -n
+  script it                    textpress.py pack ~/notes -q --json | jq .saved_percent
+
+what it will not do
+  Overwrite a file, ever, unless you pass --force. Nothing is deleted: `pack` writes
+  a.txt.az next to a.txt and leaves a.txt alone. Standard input and output are only
+  used when you pass `-` yourself.
+
+exit codes
+  0  ok          1  something failed       2  bad usage
+  3  verification mismatch (nothing was written)
+
+the short version
+  textpress.py pack ~/notes      # compress everything under it
+  textpress.py unpack ~/notes    # put it all back, byte for byte
+"""
+
+HELP_ENCODE = """\
+examples
+  textpress.py encode notes.txt                 # -> notes.txt.az
+  textpress.py encode notes.txt -o notes.xz     # choose the name
+  textpress.py encode notes.txt -m dedupe       # force a mode
+  textpress.py encode ~/notes                   # a folder: same as 'pack'
+  textpress.py encode notes.txt -n              # show the size, write nothing
+  textpress.py encode notes.txt -q              # print nothing at all
+  textpress.py encode big.az --check-only --against big.txt   # verify only
+
+what gets written
+  FILE.az plus FILE.az.sha256, containing the hash of the original. The hash is what
+  makes a silent corruption detectable on the way back — a dedupe container that lost a
+  byte can still decode, just to the wrong text.
+
+refuses to
+  overwrite anything without --force, or write a one-way mode without --allow-lossy.
+
+exit codes  0 ok · 1 failed · 2 usage · 3 verification mismatch (nothing written)
+"""
+
+HELP_DECODE = """\
+examples
+  textpress.py decode notes.txt.az              # -> notes.txt
+  textpress.py decode notes.txt.az --force      # replace an existing notes.txt
+  textpress.py decode ~/notes                   # a folder: same as 'unpack'
+  textpress.py decode notes.txt.az --info       # just tell me what's in it
+  textpress.py decode notes.txt.az --against notes.txt   # prove it matches
+
+what it checks
+  The restored bytes against notes.txt.az.sha256 (written by 'encode'). On a mismatch it
+  writes nothing and exits 3. Pass --against ORIGINAL to check against the real file.
+
+refuses to
+  overwrite anything without --force.
+
+exit codes  0 ok · 1 failed · 2 usage · 3 verification mismatch (nothing written)
+"""
+
+HELP_CHECK = """\
+examples
+  textpress.py check notes.txt.az --against notes.txt
+  textpress.py check notes.txt.az -i notes.txt.az --against notes.txt -q   # exit code only
+
+prints MATCH or MISMATCH and writes nothing.
+exit codes  0 match · 3 mismatch · 1 could not read the file
+"""
+
+HELP_INFO = """\
+examples
+  textpress.py info notes.txt.az
+  textpress.py info notes.txt.az | jq -r .steps[]
+"""
+
+HELP_MODES = """\
+examples
+  textpress.py modes
+  textpress.py modes | grep reversible
+"""
+
+HELP_SELFTEST = """\
+examples
+  textpress.py selftest
+  textpress.py selftest | tail -1     # the one number that matters
+"""
+
+
+HELP_PACK = """\
+examples
+  textpress.py pack ~/notes                  # every text file under it
+  textpress.py pack ~/notes -n               # what would happen, writes nothing
+  textpress.py pack ~/notes -v               # per-file sizes and what was skipped
+  textpress.py pack ~/notes -m dedupe        # force a mode for all of them
+  textpress.py pack ~/notes -s .tpz          # a different suffix
+  textpress.py pack ~/notes --include-hidden # dotfiles too
+
+what it leaves alone
+  .git, .venv, node_modules, dotfiles, symlinks, binary extensions (.png .zip .pdf ...),
+  files that are already compressed (detected by their header, not their name), empty
+  files, anything that is not UTF-8, and any file whose output already exists.
+
+the originals
+  never deleted, never modified. You get a.txt AND a.txt.az.
+
+exit codes  0 ok · 1 some files failed · 3 something was blocked by verification
+"""
+
+HELP_UNPACK = """\
+examples
+  textpress.py unpack ~/notes                # restore everything under it
+  textpress.py unpack ~/notes -n             # dry run, writes nothing
+  textpress.py unpack ~/notes -v             # per-file detail
+  textpress.py unpack ~/notes --remove-source --force   # delete the .az afterwards
+
+what it checks
+  Each restored file against its .sha256 before anything is written. A mismatch prints
+  BLOCK, writes nothing, and the run exits 3. With no .sha256 it restores the file anyway
+  but prints WARN and counts it as unverified — a dedupe container can lose a byte and
+  still decode, to the wrong text.
+
+exit codes  0 ok · 1 some files failed · 3 something was blocked
+"""
+
 def add_folder_commands(sub):
-    p = sub.add_parser("pack", help="compress every text file in a folder (originals kept)")
-    p.add_argument("dir", help="folder to compress (subfolders included)")
-    p.add_argument("-m", "--mode", default="auto", help="compression mode (default auto)")
-    p.add_argument("-s", "--suffix", default=".az", help="output suffix (default .az)")
-    p.add_argument("--force", action="store_true", help="redo files whose output exists")
+    p = sub.add_parser(
+        "pack", formatter_class=argparse.RawDescriptionHelpFormatter,
+        help="compress every text file in a folder (originals kept)",
+        description="Walk a folder and compress every text file in it. Nothing is deleted "
+                    "and nothing is overwritten: each a.txt gets an a.txt.az beside it.",
+        epilog=HELP_PACK,
+    )
+    p.add_argument("dir", metavar="FOLDER", help="folder to compress (subfolders included)")
+    p.add_argument("-m", "--mode", default="auto", metavar="MODE",
+                   help="compression mode (default: auto)")
+    p.add_argument("-s", "--suffix", default=".az", metavar="SUFFIX",
+                   help="suffix for the outputs (default .az)")
+    p.add_argument("--force", action="store_true", help="redo files whose output already exists")
     p.add_argument("--no-recursive", action="store_true", help="only this folder, no subfolders")
-    p.add_argument("--include-hidden", action="store_true", help="also dotfiles and dot-folders")
-    p.add_argument("-n", "--dry-run", action="store_true", help="show what would happen")
+    p.add_argument("--include-hidden", action="store_true",
+                   help="also dotfiles and dot-folders")
     p.add_argument("--no-keep-time", action="store_true",
                    help="do not copy the original's mode/timestamps onto the output")
-    p.add_argument("-v", "--verbose", action="store_true", help="list every skipped file too")
-    p.add_argument("-q", "--quiet", action="store_true", help="only the summary")
-    p.add_argument("--json", action="store_true", help="machine-readable summary on stdout")
+    p.add_argument("-n", "--dry-run", action="store_true",
+                   help="measure and report, write nothing")
+    p.add_argument("-v", "--verbose", action="store_true",
+                   help="per-file sizes, plus every file skipped and why")
+    p.add_argument("-q", "--quiet", action="store_true",
+                   help="accepted for old scripts; success is already silent")
+    p.add_argument("--json", action="store_true",
+                   help="machine-readable summary on stdout")
     p.set_defaults(fn=cmd_pack)
 
-    u = sub.add_parser("unpack", help="restore every compressed file in a folder (checked first)")
-    u.add_argument("dir", help="folder to restore")
-    u.add_argument("-s", "--suffix", default=".az", help="suffix to look for (default .az)")
+    u = sub.add_parser(
+        "unpack", formatter_class=argparse.RawDescriptionHelpFormatter,
+        help="restore every compressed file in a folder (checked before writing)",
+        description="Walk a folder and restore every .az it finds. Each restored file is "
+                    "checked against the .sha256 the encoder wrote, and nothing is written "
+                    "if that check fails.",
+        epilog=HELP_UNPACK,
+    )
+    u.add_argument("dir", metavar="FOLDER", help="folder to restore")
+    u.add_argument("-s", "--suffix", default=".az", metavar="SUFFIX",
+                   help="suffix to look for (default .az)")
     u.add_argument("--force", action="store_true", help="overwrite existing files")
     u.add_argument("--no-recursive", action="store_true", help="only this folder")
-    u.add_argument("--include-hidden", action="store_true", help="also dotfiles and dot-folders")
-    u.add_argument("-n", "--dry-run", action="store_true", help="show what would happen")
+    u.add_argument("--include-hidden", action="store_true",
+                   help="also dotfiles and dot-folders")
     u.add_argument("--no-keep-time", action="store_true",
                    help="do not restore the original's mode/timestamps")
     u.add_argument("--remove-source", action="store_true",
-                   help="after a verified restore, delete the .az and its sidecar")
-    u.add_argument("-q", "--quiet", action="store_true", help="only the summary")
-    u.add_argument("--json", action="store_true", help="machine-readable summary on stdout")
+                   help="after a verified restore, delete the .az (needs --force)")
+    u.add_argument("-n", "--dry-run", action="store_true",
+                   help="measure and report, write nothing")
+    u.add_argument("-v", "--verbose", action="store_true",
+                   help="per-file sizes, plus every file skipped and why")
+    u.add_argument("-q", "--quiet", action="store_true",
+                   help="accepted for old scripts; success is already silent")
+    u.add_argument("--json", action="store_true",
+                   help="machine-readable summary on stdout")
     u.set_defaults(fn=cmd_unpack)
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="textpress.py",
-                                description="TextPress — text compression in one file.")
-    sub = p.add_subparsers(dest="cmd", required=True)
-    e = sub.add_parser("encode", help="compress (verified before writing)")
-    # a bare path is accepted too, so `encode notes/` and `encode -i notes/` both work
-    e.add_argument("path", nargs="?", help="input file or folder (same as -i)")
-    e.add_argument("-i", "--input", default=None)
-    e.add_argument("-o", "--output", default="-")
-    e.add_argument("-m", "--mode", default="auto")
+    p = argparse.ArgumentParser(
+        prog="textpress.py",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        description="TextPress — text compression in one file. Reversible: every mode "
+                    "this tool writes can be decoded back to the exact same bytes.",
+        epilog=HELP_EPILOG,
+    )
+    p.add_argument("-V", "--version", action="version", version="textpress.py 1.0")
+    sub = p.add_subparsers(dest="cmd", required=True, metavar="COMMAND")
+
+    # ---------------------------------------------------------------- encode
+    e = sub.add_parser(
+        "encode", aliases=["compress"],
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        help="compress a file (or a folder) — always writes a file",
+        description="Compress one text file, or every text file in a folder.",
+        epilog=HELP_ENCODE,
+    )
+    e.add_argument("path", nargs="?", metavar="FILE",
+                   help="file to compress (or a folder: same as 'pack')")
+    e.add_argument("-i", "--input", metavar="FILE", help="same as FILE")
+    e.add_argument("-o", "--output", metavar="FILE",
+                   help="where to write (default: FILE.az)")
+    e.add_argument("-m", "--mode", default="auto", metavar="MODE",
+                   help="compression mode (default: auto = smallest safe one)")
     e.add_argument("--allow-lossy", action="store_true",
-                   help="permit a one-way mode (smart-clean, minify-code, ...) whose output "
-                        "cannot be restored")
-    e.add_argument("--no-verify", action="store_true")
+                   help="permit a one-way mode, whose output cannot be restored")
+    e.add_argument("--no-verify", action="store_true",
+                   help="skip the decode check before writing (not recommended)")
     e.add_argument("--check-only", action="store_true",
-                   help="verify a file against --against, write nothing")
+                   help="verify FILE against --against and write nothing")
     e.add_argument("--info", action="store_true",
-                   help="print what a compressed file contains, write nothing")
-    e.add_argument("--against", help="original file to verify against, for --check-only")
-    e.add_argument("--no-sum", action="store_true")
-    e.add_argument("--force", action="store_true")
-    e.add_argument("-s", "--suffix", default=".az", help="folder mode: output suffix")
+                   help="print what a compressed file contains and write nothing")
+    e.add_argument("--against", metavar="ORIGINAL",
+                   help="original file, for --check-only")
+    e.add_argument("--no-sum", action="store_true", help="do not write the .sha256 sidecar")
+    e.add_argument("--force", action="store_true", help="overwrite an existing output file")
+    e.add_argument("-s", "--suffix", default=".az", metavar="SUFFIX",
+                   help="folder mode: suffix for the outputs (default .az)")
     e.add_argument("--no-recursive", action="store_true", help="folder mode: top level only")
-    e.add_argument("--include-hidden", action="store_true", help="folder mode: include dotfiles")
-    e.add_argument("-n", "--dry-run", action="store_true", help="folder mode: write nothing")
-    e.add_argument("-v", "--verbose", action="store_true", help="folder mode: list skips")
-    e.add_argument("--json", action="store_true", help="folder mode: JSON summary")
+    e.add_argument("--include-hidden", action="store_true",
+                   help="folder mode: include dotfiles and dot-folders")
+    e.add_argument("-n", "--dry-run", action="store_true",
+                   help="measure and report, write nothing")
+    e.add_argument("-v", "--verbose", action="store_true", help="also list skipped files")
+    e.add_argument("--json", action="store_true", help="machine-readable summary")
     e.add_argument("--no-keep-time", action="store_true",
                    help="do not copy the original's mode/timestamps onto the output")
-    e.add_argument("-q", "--quiet", action="store_true", help="no summary line")
+    e.add_argument("-q", "--quiet", action="store_true",
+                   help="accepted for old scripts; success is already silent")
     e.set_defaults(fn=cmd_encode)
-    d = sub.add_parser("decode", help="restore (verified against the original's SHA-256)")
-    d.add_argument("path", nargs="?", help="compressed file or folder (same as -i)")
-    d.add_argument("-i", "--input", default=None)
-    d.add_argument("-o", "--output", default="-")
-    d.add_argument("-m", "--mode")
-    d.add_argument("--against")
+
+    # ---------------------------------------------------------------- decode
+    d = sub.add_parser(
+        "decode", aliases=["decompress"],
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        help="restore a compressed file (or a folder) — always writes a file",
+        description="Restore one compressed file, or every compressed file in a folder.",
+        epilog=HELP_DECODE,
+    )
+    d.add_argument("path", nargs="?", metavar="FILE",
+                   help="compressed file to restore (or a folder: same as 'unpack')")
+    d.add_argument("-i", "--input", metavar="FILE", help="same as FILE")
+    d.add_argument("-o", "--output", metavar="FILE",
+                   help="where to write (default: the name without .az)")
+    d.add_argument("-m", "--mode", metavar="MODE",
+                   help="mode (default: read from the file's own header)")
+    d.add_argument("--against", metavar="ORIGINAL",
+                   help="original file to verify the restored bytes against")
     d.add_argument("--info", action="store_true",
-                   help="print what the file contains and exit, writes nothing")
-    d.add_argument("--no-verify", action="store_true")
-    d.add_argument("--force", action="store_true")
-    d.add_argument("-s", "--suffix", default=".az", help="folder mode: suffix to look for")
+                   help="print what the file contains and write nothing")
+    d.add_argument("--no-verify", action="store_true", help="skip the verification step")
+    d.add_argument("--force", action="store_true", help="overwrite an existing file")
+    d.add_argument("-s", "--suffix", default=".az", metavar="SUFFIX",
+                   help="folder mode: suffix to look for (default .az)")
     d.add_argument("--no-recursive", action="store_true", help="folder mode: top level only")
-    d.add_argument("--include-hidden", action="store_true", help="folder mode: include dotfiles")
-    d.add_argument("-n", "--dry-run", action="store_true", help="folder mode: write nothing")
-    d.add_argument("--json", action="store_true", help="folder mode: JSON summary")
+    d.add_argument("--include-hidden", action="store_true",
+                   help="folder mode: include dotfiles and dot-folders")
+    d.add_argument("-n", "--dry-run", action="store_true",
+                   help="measure and report, write nothing")
+    d.add_argument("--json", action="store_true", help="machine-readable summary")
     d.add_argument("--remove-source", action="store_true",
-                   help="folder mode: after a verified restore, delete the .az")
+                   help="folder mode: after a verified restore, delete the compressed file")
     d.add_argument("--no-keep-time", action="store_true",
                    help="do not restore the original's mode/timestamps")
-    d.add_argument("-q", "--quiet", action="store_true", help="no summary line")
+    d.add_argument("-v", "--verbose", action="store_true",
+                   help="report the size and what was verified")
+    d.add_argument("-q", "--quiet", action="store_true",
+                   help="accepted for old scripts; success is already silent")
     d.set_defaults(fn=cmd_decode)
-    c = sub.add_parser("check", help="compare a compressed file to the original, writes nothing")
-    c.add_argument("-i", "--input", required=True)
-    c.add_argument("--against", required=True)
-    c.add_argument("-m", "--mode")
-    c.set_defaults(fn=cmd_check)
-    n = sub.add_parser("info", help="inspect a compressed file")
-    n.add_argument("-i", "--input", required=True)
-    n.set_defaults(fn=cmd_info)
+
+    # ---------------------------------------------------------------- folder
     add_folder_commands(sub)
-    sub.add_parser("modes", help="list modes").set_defaults(fn=cmd_modes)
-    sub.add_parser("selftest", help="run the round-trip matrix").set_defaults(fn=cmd_selftest)
+
+    # ---------------------------------------------------------------- inspection
+    c = sub.add_parser(
+        "check", formatter_class=argparse.RawDescriptionHelpFormatter,
+        help="does a compressed file restore to the original? prints MATCH/MISMATCH",
+        description="Restore in memory and compare to the original. Writes nothing.",
+        epilog=HELP_CHECK,
+    )
+    c.add_argument("path", nargs="?", metavar="COMPRESSED", help="compressed file")
+    c.add_argument("-i", "--input", metavar="FILE", help="same as COMPRESSED")
+    c.add_argument("--against", metavar="ORIGINAL", help="the original file to compare with")
+    c.add_argument("-m", "--mode", metavar="MODE", help="force a mode instead of detecting it")
+    c.add_argument("-q", "--quiet", action="store_true", help="print nothing, only set the exit code")
+    c.set_defaults(fn=cmd_check)
+
+    n = sub.add_parser(
+        "info", formatter_class=argparse.RawDescriptionHelpFormatter,
+        help="what is inside a compressed file? (mode, size, sha256)",
+        description="Report the format, size and recorded hash of a compressed file. "
+                    "Writes nothing.",
+        epilog=HELP_INFO,
+    )
+    n.add_argument("path", nargs="?", metavar="COMPRESSED", help="compressed file")
+    n.add_argument("-i", "--input", metavar="FILE", help="same as COMPRESSED")
+    n.set_defaults(fn=cmd_info)
+
+    sub.add_parser(
+        "modes", formatter_class=argparse.RawDescriptionHelpFormatter,
+        help="list every compression mode",
+        description="Every mode this tool knows, which are reversible and which are one-way.",
+        epilog=HELP_MODES,
+    ).set_defaults(fn=cmd_modes)
+
+    sub.add_parser(
+        "selftest", formatter_class=argparse.RawDescriptionHelpFormatter,
+        help="run the built-in round-trip tests",
+        description="Round-trip every reversible mode, then pack a throwaway folder, delete "
+                    "the originals, unpack it and compare bytes and metadata.",
+        epilog=HELP_SELFTEST,
+    ).set_defaults(fn=cmd_selftest)
+
     a = p.parse_args(argv)
+
+    # `info` and `check` take exactly one file each, and nothing else; map the positional
+    # onto --input for them here. encode/decode handle their own, because they also have to
+    # tell "not given" apart from "-".
+    if getattr(a, "fn", None) in (cmd_check, cmd_info):
+        if not a.input:
+            a.input = a.path
+        if not a.input:
+            p.error(f"{a.cmd}: give the compressed file, e.g. textpress.py {a.cmd} big.az")
+
+    # Anything that is asked to delete data has to be told to, in so many words
+    if getattr(a, "remove_source", False) and not a.force:
+        p.error("--remove-source deletes the .az after restoring it — only use it together "
+                "with --force, so a copied command cannot quietly destroy a backup")
+
     return a.fn(a)
+
 
 
 if __name__ == "__main__":

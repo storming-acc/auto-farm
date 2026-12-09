@@ -916,3 +916,97 @@ has no xz, `huffman`/`lzw` never beat gzip on text, and the lossy modes would br
 3.14+, and `brotli`/`zstandard` are third-party. The tool is stdlib-only on purpose, so what
 was done instead is the portability guarantee in §17a: `auto` never emits them, and decoding a
 container that needs them says so in plain words rather than failing with a `KeyError`.
+
+## 21. Output defaults: always a file, never overwrite, quiet on success
+
+Three behaviour changes, applied to `encode`, `decode`, `pack` and `unpack`, and to both
+halves of `standalone_version/`.
+
+### 21a. It always writes a file
+
+`-o` used to default to `-`, so `textpress.py encode big.txt` printed a 6,623-byte container
+into the terminal. Now no `-o` means "next to the input":
+
+```
+encode big.txt        -> big.txt.az
+decode big.txt.az     -> big.txt          (the name without the suffix)
+pack ~/notes          -> a.txt.az beside a.txt
+```
+
+Stdout only happens when asked for by name, `-o -`. Reading from stdin with no `-o` is now an
+error rather than a guess, since there is no "next to" for a pipe:
+
+```
+$ textpress.py encode < big.txt
+error: reading from stdin — say where to write with -o FILE (or -o - to print it)
+```
+
+### 21b. It never overwrites
+
+Already true for single files; re-verified for every path, and now also enforced for the new
+default names, which are the ones most likely to collide:
+
+```
+$ textpress.py encode a.txt ; textpress.py encode a.txt
+error: a.txt.az exists — pass --force to overwrite        exit 1, a.txt.az unchanged (md5 identical)
+
+$ textpress.py decode a.txt.az          # a.txt is still there
+error: a.txt exists — pass --force to overwrite            exit 1
+```
+
+`--remove-source` (which deletes the `.az` after restoring) now **also requires `--force`**.
+It is the one flag that can destroy a backup, so a copied command should not be able to run
+it by accident:
+
+```
+$ textpress.py unpack ~/notes --remove-source
+error: --remove-source deletes the .az after restoring it — only use it together with
+--force, so a copied command cannot quietly destroy a backup
+```
+
+### 21c. It says nothing when it works
+
+Success is silent, like `cp` and `gzip`. `-v` restores the old line, with the output name
+added so a folder run of many files stays readable:
+
+```
+$ textpress.py encode big.txt                     # (nothing)
+$ textpress.py encode big.txt -v --force
+big.txt.az: 337,014 -> 6,623 bytes  saved 98.0%  mode=auto steps=dedupe,gzip  0.05s  verified
+```
+
+Errors and warnings still always print: `error:` on stderr, plus `BLOCK`/`WARN`/`MISMATCH`
+for the cases where a file was refused. `--json` was already explicit output and still is.
+
+`-q` no longer does anything for the silent commands; it is accepted, so old scripts do not
+break, and the help says as much rather than pretending it is a feature.
+
+### 21d. `-h` rewritten
+
+Every command now has a description, a worked example list and the exit codes; the top level
+has the same plus "what it will not do". `encode` also gained the aliases `compress`, and
+`decode` gained `decompress`. No `zip`/`unzip` aliases: this tool does not read archives, and
+an alias that implies otherwise is a trap.
+
+```
+$ textpress.py encode -h
+examples
+  textpress.py encode notes.txt                 # -> notes.txt.az
+  textpress.py encode notes.txt -o notes.xz     # choose the name
+  textpress.py encode notes.txt -m dedupe       # force a mode
+  textpress.py encode ~/notes                   # a folder: same as 'pack'
+  ...
+what gets written
+  FILE.az plus FILE.az.sha256, containing the hash of the original. ...
+```
+
+`check` and `info` take the compressed file as a positional now (`check big.az --against big`),
+and give a usage error rather than a traceback if it is missing. `-V` prints the version.
+
+### Verified
+
+- `textpress.py selftest` 70/70, Worker 99/99, standalone pair 36/36
+- silent on success for all four commands and both standalone halves, with `-v` producing
+  the old output
+- no-overwrite checked by hash before and after a refused run
+- help text checked for all 8 commands and the top level
