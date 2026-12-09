@@ -215,8 +215,9 @@ def dedupe_compress(t: str) -> str:
     for l in lines:
         if l in idx: ids.append(idx[l])
         else: idx[l] = len(table); table.append(l); ids.append(len(table) - 1)
-    enc = lambda n: ("" if n == 0 else "") or _b36(n)
-    return ("LINEDUP1\n" + str(len(table)) + "\n" + "\0".join(table) + "\n"
+    # a NUL inside a line would be confused with the table separator, so escape it
+    esc = [l.replace("\\", "\\\\").replace("\0", "\\0") for l in table]
+    return ("LINEDUP1\n" + str(len(table)) + "\n" + "\0".join(esc) + "\n"
             + " ".join(_b36(i) for i in ids) + "\n" + str(len(lines)) + "\n")
 
 def _b36(n: int) -> str:

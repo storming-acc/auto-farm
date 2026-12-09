@@ -563,3 +563,31 @@ Tested by copying the two files alone into an empty directory:
 | decoder fed a one-way container | exit 1, clear error |
 | stdin -> stdout pipe | identical |
 | header auto-detection | `AUTO1:xz` recognised and restored |
+
+## 16. Bug found while documenting `dedupe`: NUL bytes in a line
+
+The dedupe container joins the unique-line table with `\0`, so a literal NUL inside a line was
+indistinguishable from the separator:
+
+```
+input : 'a\x00b\nc'   (5 bytes)
+packed: 'LINEDUP1\n2\na\x00b\x00c\n0 1\n2\n'
+decode: 'a\nb'          <- WRONG, silently
+```
+
+Fixed in all three implementations (Python engine, Worker, web app) by escaping `\` and NUL
+per line on the way in and reversing it on the way out. Verified:
+
+```
+'a\x00b\nc'                roundtrip OK
+'back\\slash\nplain'        roundtrip OK
+'a\x00b\na\x00b\nback\\slash'  roundtrip OK
+'\x00\n\x00\n\x00'        roundtrip OK
+python-encoded NUL container decoded by the JS Worker: OK
+```
+
+Regression after the fix: `codec.py selftest` 72/72, library round-trips 72/72 (now including
+NUL and backslash cases), both session logs still verified, Worker suite 62/62, and dedupe's
+ratio unchanged (215,999 -> 12,833 B on the 4,000-line sample).
+
+`HOW-DEDUPE-WORKS.md` documents the format with a traced example.

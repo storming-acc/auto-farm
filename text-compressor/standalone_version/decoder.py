@@ -109,7 +109,8 @@ def dedupe_decompress(s: str) -> str:
     if not s.startswith("LINEDUP1\n"): raise ValueError("Not dedupe data")
     p1 = s.index("\n", 9); count = int(s[9:p1])
     p2 = s.index("\n", p1 + 1)
-    table = s[p1 + 1:p2].split("\0") if count else []
+    table = [u.replace("\\0", "\0").replace("\\\\", "\\")
+             for u in (s[p1 + 1:p2].split("\0") if count else [])]
     p3 = s.index("\n", p2 + 1)
     raw = s[p2 + 1:p3].strip()
     if not raw: return ""

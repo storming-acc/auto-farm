@@ -130,7 +130,8 @@ const Compressors = {
         if(Object.prototype.hasOwnProperty.call(idx,l)){ ids.push(idx[l]); }
         else { idx[l]=table.length; table.push(l); ids.push(table.length-1); }
       }
-      let out='LINEDUP1\n'+table.length+'\n'+table.join('\u0000')+'\n';
+      const escTable=table.map(l=>l.split('\\').join('\\\\').split('\u0000').join('\\0'));
+      let out='LINEDUP1\n'+table.length+'\n'+escTable.join('\u0000')+'\n';
       // pack id list as base36, repeated ids collapse well
       out+=ids.map(n=>n.toString(36)).join(' ')+'\n';
       out+=lines.length+'\n';
@@ -141,7 +142,7 @@ const Compressors = {
       if(!s.startsWith('LINEDUP1\n')) throw new Error('Not dedupe data');
       const p1=s.indexOf('\n',9); const count=parseInt(s.slice(9,p1),10);
       const p2=s.indexOf('\n',p1+1);
-      const table=count?s.slice(p1+1,p2).split('\u0000'):[];
+      const table=count?s.slice(p1+1,p2).split('\u0000').map(l=>l.split('\\0').join('\u0000').split('\\\\').join('\\')):[];
       const p3=s.indexOf('\n',p2+1);
       const idsRaw=s.slice(p2+1,p3).trim();
       if(!idsRaw) return '';
